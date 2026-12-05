@@ -51,7 +51,7 @@ test('combined orders verify every shipment and merge the exact variant count wi
  assert.throws(()=>recoverFulfilledDelivery([f.order,duplicateSku],{picking:f.record},'Holbrook',now,true));
  second.displayFulfillmentStatus='PARTIALLY_FULFILLED';assert.throws(()=>recoverFulfilledDelivery([f.order,second],{picking:f.record},'Holbrook',now,true));
 });
-test('a mixed prior-morning add-on and current delivery recover only after every exact order ships today',()=>{
+test('a mixed prior-morning add-on and current delivery require exact shipping in the same delivery cycle',()=>{
  const f=fixture(),second=structuredClone(f.order);
  f.order.createdAt='2026-10-26T14:00:00Z'; // Previous day, before the noon cutoff.
  second.id='gid://shopify/Order/124';second.name='#124';
@@ -63,6 +63,8 @@ test('a mixed prior-morning add-on and current delivery recover only after every
  assert.equal(recovered.source.lineItems[0].quantity,4);
  assert.equal(recovered.shipmentVerifiedAt,'2026-10-27T14:10:00Z');
  const oldShipment=structuredClone(second);oldShipment.fulfillments[0].createdAt='2026-10-26T20:10:00Z';
+ assert.equal(recoverFulfilledDelivery([f.order,oldShipment],{picking:f.record},'Holbrook',now,true).deliveryDate,'2026-10-27');
+ oldShipment.fulfillments[0].createdAt='2026-10-26T19:59:00Z';
  assert.throws(()=>recoverFulfilledDelivery([f.order,oldShipment],{picking:f.record},'Holbrook',now,true));
  const olderOrder=structuredClone(f.order);olderOrder.createdAt='2026-10-25T14:00:00Z';
  assert.throws(()=>recoverFulfilledDelivery([olderOrder,second],{picking:f.record},'Holbrook',now,true));

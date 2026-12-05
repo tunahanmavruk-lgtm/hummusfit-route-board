@@ -1151,7 +1151,7 @@ app.get("/api/picked-summary/:stopName", async (req, res) => {
       completedAt: record.completedAt,
       ...(store==='Huntington' ? {foodShipmentVersion:FOOD_SHIPMENT_VERSION} : {}),
       ...(shipment?.foodShipmentVersion ? {foodShipmentKey:shipment.key} : {}),
-      deliveryDate: store ? (selected.deliveryDate || deliveryDate(source)) : null,
+      deliveryDate: store ? (selected.deliveryDate || deliveryDate(source,record)) : null,
       shipmentVerifiedAt: shipment?.foodShipmentVersion ? shipment.verifiedAt : selected.shipmentVerifiedAt || null,
       isB2B: isB2B,
       crateCount,

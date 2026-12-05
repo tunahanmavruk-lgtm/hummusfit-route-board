@@ -66,13 +66,15 @@ function recoverFulfilledDelivery(orders,records,store,now=new Date(),separation
   // A store's morning delivery can include an add-on order placed before the
   // previous day's noon cutoff. Accept that mixed batch only when another
   // order is scheduled for today and every exact warehouse fulfillment was
-  // completed today. Older or unfulfilled batches remain unavailable.
+  // completed in this delivery cycle, after the latest combined order was
+  // placed. Overnight shipping is part of the same morning delivery.
   const scheduledDays=orders.map(deliveryDate);
   const scheduledToday=scheduledDays.every(day=>day===today);
   const yesterday=new Date(Date.parse(`${today}T00:00:00Z`)-86400000).toISOString().slice(0,10);
   const verifiedCarryover=scheduledDays.includes(today)&&scheduledDays.some(day=>day===yesterday)&&
     scheduledDays.every(day=>day===today||day===yesterday)&&
-    fulfillmentTimes.every(time=>easternDateFormatter.format(new Date(time))===today);
+    fulfillmentTimes.every(time=>Date.parse(time)>=Math.max(...orders.map(o=>Date.parse(o.createdAt)))&&
+      (easternDateFormatter.format(new Date(time))===today||deliveryDate({createdAt:time})===today));
   if(!scheduledToday&&!verifiedCarryover)throw fail();
   const lineItems=[...merged.values()],foodKeys=new Set(),essentialsKeys=new Set();
   for(const item of lineItems){
