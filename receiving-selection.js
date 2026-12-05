@@ -6,7 +6,7 @@ function easternParts(value){
   const p=Object.fromEntries(formatter.formatToParts(time).map(x=>[x.type,x.value]));
   return {day:Math.floor(Date.UTC(+p.year,+p.month-1,+p.day)/DAY_MS),hour:+p.hour};
 }
-function deliveryDate(source){
+function deliveryDate(source,record=source){
   // Local orders placed from noon onward are for the following morning,
   // matching the existing local route window. Do not label an old archive
   // with the browser's calendar date.
@@ -22,13 +22,23 @@ function deliveryDate(source){
     return d.day===holidayOrderDay||scheduled===closedThanksgivingDay
       ?closedThanksgivingDay+1:scheduled;
   });
-  if(new Set(days).size!==1)return null;
-  return new Date(days[0]*DAY_MS).toISOString().slice(0,10);
+  if(new Set(days).size===1)return new Date(days[0]*DAY_MS).toISOString().slice(0,10);
+  // An exact completed picking batch may combine a morning add-on with an
+  // afternoon order for the next delivery. Use that batch's later date only
+  // when completion proves both orders were present in this picking cycle.
+  const latest=Math.max(...days),earliest=Math.min(...days);
+  const parts=source?.orders||[],ids=parts.map(o=>o.id||o.orderId);
+  const completed=easternParts(record?.completedAt);
+  if(latest-earliest!==1||!completed||completed.day<latest-1||completed.day>latest||
+      Date.parse(record.completedAt)<Math.max(...parts.map(o=>Date.parse(o.createdAt)))||
+      ids.some(id=>!/^gid:\/\/shopify\/Order\/\d+$/.test(id||''))||new Set(ids).size!==ids.length||
+      orderKey(ids.join(','))!==orderKey(source.orderId)||orderKey(record.orderId)!==orderKey(source.orderId))return null;
+  return new Date(latest*DAY_MS).toISOString().slice(0,10);
 }
 const orderKey=value=>String(value||'').split(',').map(x=>x.trim()).sort().join(',');
 function selectReceivingDelivery({order,liveRecord,essentialsRecord,archive,localStore,separationEnabled=false,now=new Date()}){
   const today=new Date(easternParts(now.toISOString()).day*DAY_MS).toISOString().slice(0,10);
-  const eligible=s=>!localStore||deliveryDate(s)===today;
+  const eligible=s=>!localStore||deliveryDate(s,s===order?liveRecord:s)===today;
   const liveMatches=order&&liveRecord?.completedAt&&orderKey(order.orderId)===orderKey(liveRecord.orderId)&&
     (!localStore||workflowCompletion(order,liveRecord,essentialsRecord&&orderKey(essentialsRecord.orderId)===orderKey(order.orderId)?essentialsRecord:null,separationEnabled).allComplete);
   const archivedMatches=archive?.completedAt&&Array.isArray(archive.lineItems)&&eligible(archive);
