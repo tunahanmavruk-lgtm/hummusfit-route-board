@@ -108,11 +108,19 @@ function completedOrderVisible(saved, stopMeta, now = Date.now()) {
   return current.day < cleanupDay || (current.day === cleanupDay && current.hour < 13);
 }
 
-// A new live Shopify order always takes precedence over an older snapshot.
+// A new order takes precedence. Shopify's unfulfilled-order search can lag
+// behind fulfillment and briefly return one member of a completed batch.
+// That subset is not a new delivery and must not reset its saved picking.
 function mergeRecentCompletedOrders(activeByStopName, archive, validStopNames, now = Date.now()) {
   const merged = { ...activeByStopName };
   for (const [key, saved] of Object.entries(archive || {})) {
-    if (merged[key] || !completedOrderVisible(saved, validStopNames.get(key), now)) continue;
+    if (!completedOrderVisible(saved, validStopNames.get(key), now)) continue;
+    if (merged[key]) {
+      const ids = value => String(value || '').split(',').map(id => id.trim());
+      const activeIds = ids(merged[key].orderId), savedIds = ids(saved.orderId);
+      const sameCompletedBatch = activeIds.every(id => /^gid:\/\/shopify\/Order\/\d+$/.test(id) && savedIds.includes(id));
+      if (!sameCompletedBatch) continue;
+    }
     merged[key] = {
       orderId: saved.orderId,
       orderName: saved.orderName,
