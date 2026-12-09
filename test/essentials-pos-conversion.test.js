@@ -366,9 +366,9 @@ test("Nassau invoice 655277 has exact verified case-to-POS mappings", () => {
   for (const entry of mappings) {
     assert.ok(!seen.has(entry.caseSku), `duplicate case SKU: ${entry.caseSku}`);
     seen.add(entry.caseSku);
-    assert.match(entry.caseSku, /^NASSAU-\\d+-(?:CS|BX)\\d+$/);
+    assert.match(entry.caseSku, /^NASSAU-[0-9]+-(?:CS|BX)[0-9]+$/);
     assert.equal(entry.unitSku, entry.unitBarcode);
-    assert.equal(entry.unitsPerCase, Number(entry.caseSku.match(/(?:CS|BX)(\\d+)$/)[1]));
+    assert.equal(entry.unitsPerCase, Number(entry.caseSku.match(/(?:CS|BX)([0-9]+)$/)[1]));
     assert.ok(entry.caseVariantId.startsWith("gid://shopify/ProductVariant/"));
     assert.ok(entry.unitVariantId.startsWith("gid://shopify/ProductVariant/"));
     const mapped = caseMapping({
