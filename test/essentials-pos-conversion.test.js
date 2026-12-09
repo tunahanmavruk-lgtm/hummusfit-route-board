@@ -357,3 +357,29 @@ test("an inactive sell-unit location can be validated before zero-stock activati
   assert.throws(() => validateCaseAndUnit(line, { ...caseItem, mappingPending: true }, inactiveUnit), /mapping is still pending/);
   assert.throws(() => validateCaseAndUnit(line, { ...caseItem, unitCost: 44.4 }, inactiveUnit), /case-derived unit cost/);
 });
+
+
+test("Nassau invoice 655277 has exact verified case-to-POS mappings", () => {
+  const mappings = require("../verified-retail-case-mappings-nassau-655277.json");
+  assert.equal(mappings.length, 31);
+  const seen = new Set();
+  for (const entry of mappings) {
+    assert.ok(!seen.has(entry.caseSku), `duplicate case SKU: ${entry.caseSku}`);
+    seen.add(entry.caseSku);
+    assert.match(entry.caseSku, /^NASSAU-[0-9]+-(?:CS|BX)[0-9]+$/);
+    assert.equal(entry.unitSku, entry.unitBarcode);
+    assert.equal(entry.unitsPerCase, Number(entry.caseSku.match(/(?:CS|BX)([0-9]+)$/)[1]));
+    assert.ok(entry.caseVariantId.startsWith("gid://shopify/ProductVariant/"));
+    assert.ok(entry.unitVariantId.startsWith("gid://shopify/ProductVariant/"));
+    const mapped = caseMapping({
+      title: "Nassau item", sku: entry.caseSku,
+      productCollections: ["Retail Essentials"],
+    });
+    assert.equal(mapped.unitVariantId, entry.unitVariantId);
+    assert.doesNotThrow(() => validateCaseAndUnit(
+      { ...mapped, receivedCases: 1 },
+      { available: 1, unitCost: entry.expectedCaseCost, active: true },
+      { available: 0, price: entry.expectedUnitPrice },
+    ));
+  }
+});
