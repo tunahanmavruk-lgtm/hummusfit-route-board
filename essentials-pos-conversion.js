@@ -648,6 +648,12 @@ const VERIFIED_CASE_MAPPINGS = Object.freeze({
     unitBarcode: "898999010007", lookupByVariantId: true,
     allowSharedProductMappingPendingTag: true,
   }),
+  "8850228009345-CS24": Object.freeze({
+    unitSku: "8850228009345", unitsPerCase: 24,
+    caseVariantId: "gid://shopify/ProductVariant/52549260280055",
+    unitVariantId: "gid://shopify/ProductVariant/52547026518263",
+    unitBarcode: "8850228009345", lookupByVariantId: true,
+  }),
   // Exact live case and POS unit identities reviewed on 2026-11-13.
   ...Object.fromEntries(ADDITIONAL_MAPPINGS.map(({caseSku, ...mapping}) => [caseSku, Object.freeze(mapping)])),
   ...Object.fromEntries(NASSAU_MAPPINGS.map(({caseSku, ...mapping}) => [caseSku, Object.freeze(mapping)])),

@@ -110,6 +110,29 @@ test('recent invoice-backed store packs and drink cases credit their exact sell 
     'gid://shopify/ProductVariant/52103330070775');
 });
 
+test('received Cold Brew cases convert to the exact POS can barcode at the destination store', () => {
+  const item = { ...coca, title: 'Cold Brew Coffee Sugar Free', sku: '8850228009345-CS24', quantity: 2 };
+  const order = { orderId: 'synthetic-cold-brew', lineItems: [item] };
+  const pick = { orderId: order.orderId, completedAt: '2026-12-14T20:00:00Z',
+    itemStatus: { 0: 'picked' }, itemScannedCount: { 0: 2 } };
+  assert.throws(() => receiptLines(order, pick, null, read), /Verified received case counts/);
+  assert.throws(() => receiptLines(order, pick, { [item.sku]: 3 }, read), /Invalid received case count/);
+  const [line] = receiptLines(order, pick, { [item.sku]: 1 }, read);
+  assert.deepEqual([line.caseVariantId, line.unitVariantId, line.unitSku, line.unitBarcode, line.lookupByVariantId],
+    ['gid://shopify/ProductVariant/52549260280055', 'gid://shopify/ProductVariant/52547026518263',
+      '8850228009345', '8850228009345', true]);
+  const receipt = receiptKey('Islip', order.orderId, item.sku);
+  assert.equal(receipt, receiptKey('Islip', order.orderId, item.sku));
+  assert.notEqual(receipt, receiptKey('Lake Grove', order.orderId, item.sku));
+  const plan = adjustmentPlan(line, { id: 'case', available: 2, unitCost: 72 },
+    { id: 'can', available: 0, price: 4.99 }, 'store-location', receipt);
+  assert.equal(plan.units, 24);
+  assert.deepEqual(plan.input.changes, [
+    { inventoryItemId: 'case', locationId: 'store-location', delta: -1, changeFromQuantity: 2 },
+    { inventoryItemId: 'can', locationId: 'store-location', delta: 24, changeFromQuantity: 0 },
+  ]);
+});
+
 test('remaining active cases convert only to the verified flavor and unit pack', () => {
   for (const [caseSku, unitSku, pack, cost, price, archivedCase] of [
     ['HF-FANTA-KR-ZERO-PEACH-CS6', 'HF-FANTA-KR-ZERO-PEACH-EA', 6, 8, 3.49,
