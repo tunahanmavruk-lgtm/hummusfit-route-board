@@ -2111,7 +2111,9 @@
         '</div>';
     }
 
-    orderDetail.lineItems.forEach(function(item, idx){
+    var displayIndices = orderDetail.displayIndices || orderDetail.lineItems.map(function(_, idx){ return idx; });
+    displayIndices.forEach(function(idx){
+      var item = orderDetail.lineItems[idx];
       var status = orderDetail.itemStatus[idx] || 'not_picked';
       var pickedQty = (orderDetail.itemPickedQty && orderDetail.itemPickedQty[idx] !== undefined) ? orderDetail.itemPickedQty[idx] : null;
       var scannedSoFar = (orderDetail.itemScannedCount && orderDetail.itemScannedCount[idx] !== undefined) ? orderDetail.itemScannedCount[idx] : 0;
