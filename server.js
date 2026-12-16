@@ -1992,6 +1992,7 @@ async function fetchB2BStopOrders() {
                       barcode
                       image { url }
                       product {
+                        productType
                         tags
                         collections(first: 10) { nodes { title handle } }
                         featuredImage { url }
@@ -2075,6 +2076,7 @@ async function fetchB2BStopOrders() {
             sku: node.sku,
             scanCode: (node.variant?.barcode || node.sku || "").trim(),
             scanCodes: barcodeCodesForProduct(title, node.variant?.barcode, node.sku),
+            productType: node.variant?.product?.productType || null,
             productTags: [...(node.variant?.product?.tags || [])],
             productCollections: (node.variant?.product?.collections?.nodes || []).map((collection) => ({
               title: collection.title,
@@ -2833,7 +2835,7 @@ app.get("/api/picking-order/:stopName", async (req, res) => {
       orderCount: order.orderCount || 1,
       orders: order.orders || [{ name: order.orderName, createdAt: order.createdAt }],
       lineItems: order.lineItems,
-      displayIndices: !order.isB2B && workflow !== "essentials"
+      displayIndices: workflow !== "essentials"
         ? mealDisplayIndices(order.lineItems, await loadLocationIndex())
         : undefined,
       // Converted from the server's internal stable-item-key storage
