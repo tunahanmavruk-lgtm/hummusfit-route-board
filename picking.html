@@ -1,0 +1,2620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>Hummus Fit — Picking</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#141311">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F7F6F3;
+    --card:#FFFFFF;
+    --card-2:#F1F0EC;
+    --line:rgba(20,19,17,0.10);
+    --ink:#141311;
+    --dim:#7A776E;
+    --teal:#1FA98F;
+    --teal-glow: rgba(31,169,143,0.22);
+    --teal-border: rgba(31,169,143,0.45);
+    --teal-tint: rgba(31,169,143,0.06);
+    --teal-tint-strong: rgba(31,169,143,0.12);
+    --orange:#E8612C;
+    --orange-glow: rgba(232,97,44,0.20);
+    --red:#DA4A3F;
+    --red-glow: rgba(218,74,63,0.20);
+  }
+  /* Out-of-state / B2B mode — swaps the accent from teal to a warm gold
+     on a light cream tint, so it's unmistakable at a glance that this
+     is NOT a local store order, while staying just as clean/light as
+     the rest of the interface. */
+  body.b2b-mode{
+    --teal:#6FA83C;
+    --teal-glow: rgba(111,168,60,0.25);
+    --teal-border: rgba(111,168,60,0.45);
+    --teal-tint: rgba(111,168,60,0.07);
+    --teal-tint-strong: rgba(111,168,60,0.13);
+    --bg:#FFFFFF;
+  }
+  body.b2b-mode::before{
+    content:"";
+    position:fixed; inset:0;
+    background:
+      radial-gradient(circle at 10% 0%, rgba(111,168,60,0.08), transparent 45%),
+      radial-gradient(circle at 90% 15%, rgba(20,19,17,0.04), transparent 45%);
+    pointer-events:none;
+    z-index:0;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;}
+  html,body{background:var(--bg); color:var(--ink); font-family:'Inter',sans-serif; height:100%;}
+  body{
+    background:
+      radial-gradient(circle at 8% 0%, rgba(232,97,44,0.06), transparent 40%),
+      radial-gradient(circle at 92% 8%, rgba(31,169,143,0.07), transparent 40%),
+      var(--bg);
+    padding-bottom: 60px;
+    min-height:100vh;
+  }
+  ::selection{ background: var(--orange); color:#fff; }
+
+  #cratePrintSheet{ display:none; }
+  @page{ size:4in 3in; margin:0; }
+  @media print{
+    body > *{ display:none!important; }
+    html,body{ width:4in!important; height:auto!important; min-height:0!important; margin:0!important; padding:0!important; background:#fff!important; }
+    body::before{ display:none!important; }
+    #cratePrintSheet{
+      display:block!important; position:static!important;
+      width:4in!important; height:auto!important; box-sizing:border-box!important;
+      padding:0!important; color:#111!important; background:#fff!important;
+      font-family:Arial,sans-serif!important;
+    }
+    #cratePrintSheet *{ box-sizing:border-box!important; }
+    .crate-label-page{ width:4in; height:3in; position:relative; break-after:page; page-break-after:always; overflow:hidden; background:white; }
+    .crate-label-page:last-child{ break-after:auto; page-break-after:auto; }
+    .crate-label-frame{ position:absolute; inset:.06in; border:2px solid #111; }
+    .crate-label-bar{ position:absolute; left:.07in; right:.07in; top:.07in; height:.305in; background:#111; color:white; display:flex; align-items:center; justify-content:space-between; padding:0 .08in; font-size:.135in; font-weight:800; overflow:hidden; white-space:nowrap; }
+    .crate-label-pattern{ position:absolute; left:.15in; top:.45in; width:.11in; height:.78in; background:repeating-linear-gradient(145deg,#111 0 3px,#fff 3px 10px); border-right:1px solid #111; }
+    .crate-label-pattern.dots{ background:radial-gradient(circle,#111 30%,white 32%) 0 0/9px 9px; }
+    .crate-label-pattern.chevron{ background:repeating-linear-gradient(135deg,#111 0 2px,#fff 2px 10px); }
+    .crate-label-store{ position:absolute; left:.36in; top:.56in; width:2.45in; height:.55in; display:flex; align-items:center; font-weight:900; line-height:1; overflow-wrap:anywhere; }
+    .crate-label-crate{ position:absolute; left:2.88in; top:.45in; width:.96in; height:.79in; border:3px solid #111; text-align:center; font-weight:900; }
+    .crate-label-crate small{ display:block; font-size:.14in; margin-top:.03in; }
+    .crate-label-crate strong{ display:block; font-size:.44in; line-height:1; margin-top:.08in; }
+    .crate-label-meta{ position:absolute; left:.15in; right:.15in; top:1.29in; height:.29in; border-top:2px solid #111; border-bottom:1px solid #111; display:flex; justify-content:space-between; align-items:center; font-size:.105in; font-weight:700; }
+    .crate-label-contents{ position:absolute; left:.15in; right:.15in; top:1.59in; display:flex; justify-content:space-between; font-size:.09in; font-weight:800; }
+    .crate-label-item{ position:absolute; white-space:normal; line-height:1.08; font-weight:700; overflow:hidden; }
+    .crate-label-item b{ float:left; width:.23in; }
+    .crate-label-item span{ display:block; margin-left:.2in; }
+  }
+
+  header{
+    padding: max(20px, env(safe-area-inset-top)) 5vw 20px;
+    border-bottom: 1.5px solid var(--ink);
+    position: sticky;
+    top:0;
+    background: rgba(247,246,243,0.92);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    z-index: 50;
+  }
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight:700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--orange);
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom: 6px;
+  }
+  .eyebrow .dot{
+    width:6px; height:6px; border-radius:50%;
+    background: var(--orange);
+    box-shadow: 0 0 8px var(--orange-glow);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+  h1{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: clamp(30px, 8vw, 42px);
+    letter-spacing:0.01em;
+    color: var(--ink);
+  }
+  h1 span{ color: var(--orange); }
+
+  .back-link{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-top:10px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight:700;
+    color: var(--dim);
+    text-decoration:none;
+  }
+
+  main{ max-width: 720px; margin:0 auto; padding: 18px 5vw 0; }
+
+  /* ---------- LIST VIEW ---------- */
+  .stop-card{
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    padding: 20px;
+    margin-bottom: 14px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:14px;
+    cursor:pointer;
+    box-shadow: 0 1px 2px rgba(20,19,17,0.03), 0 6px 18px rgba(20,19,17,0.05);
+    transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease;
+  }
+  .stop-card:active{ transform: scale(0.98); }
+  .stop-card.complete{ border-color: var(--teal-border); }
+  .stop-info{ flex:1; min-width:0; }
+  .stop-name{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: 24px;
+    letter-spacing:0.01em;
+    text-transform: capitalize;
+    color: var(--ink);
+  }
+  .stop-order{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    color: var(--dim);
+    margin-top:2px;
+  }
+  .stop-progress-ring{
+    width: 56px; height:56px;
+    flex-shrink:0;
+    position:relative;
+  }
+  .stop-progress-ring svg{ transform: rotate(-90deg); }
+  .stop-progress-label{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight:700;
+    color: var(--ink);
+  }
+  .stop-badge-complete{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    font-weight:700;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    padding: 4px 10px;
+    border-radius:999px;
+    background: var(--teal-tint-strong);
+    color: var(--teal);
+  }
+
+  .stop-card.b2b{
+    border-color: rgba(111,168,60,0.4);
+    background: linear-gradient(135deg, rgba(111,168,60,0.06), var(--card) 60%);
+  }
+  .b2b-tag{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    font-weight:700;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    padding: 4px 10px;
+    border-radius:999px;
+    background: rgba(111,168,60,0.14);
+    color: #4C7A24;
+    margin-top:8px;
+  }
+  .b2b-tag::before{ content:"⬢"; font-size:10px; }
+
+  .b2b-banner{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    background: linear-gradient(90deg, rgba(111,168,60,0.12), rgba(20,19,17,0.03));
+    border: 1.5px solid rgba(111,168,60,0.35);
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    font-weight:700;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    color: #4C7A24;
+  }
+  .b2b-banner .icon{ font-size:18px; }
+
+  .empty-state{
+    text-align:center;
+    padding: 60px 24px;
+    color: var(--dim);
+    font-family:'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height:1.8;
+  }
+
+  .notif-banner{
+    display:block;
+    width:100%;
+    background: var(--teal-tint-strong);
+    border: 1.5px solid var(--teal-border);
+    color: var(--ink);
+    font-family:'Inter', sans-serif;
+    font-weight:700;
+    font-size: 13.5px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+    cursor:pointer;
+    text-align:left;
+  }
+  .notif-banner:active{ opacity:0.8; }
+
+  /* ---------- ORDER DETAIL VIEW ---------- */
+  .order-header{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:14px;
+    margin-bottom: 18px;
+  }
+  .order-title{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: 30px;
+    text-transform:capitalize;
+    color: var(--ink);
+  }
+  .order-sub{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    color: var(--dim);
+    margin-top:4px;
+  }
+  .order-total-progress{
+    text-align:right;
+    flex-shrink:0;
+  }
+  .order-total-count{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: 30px;
+    color: var(--orange);
+  }
+  .order-total-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    color: var(--dim);
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+  }
+
+  .picker-badge-row{
+    display:flex;
+    justify-content:flex-end;
+    margin-bottom: 14px;
+  }
+  .picker-badge{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 14px 6px 6px;
+    box-shadow: 0 1px 2px rgba(20,19,17,0.04);
+  }
+  .picker-avatar{
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink:0;
+  }
+  .picker-avatar-fallback{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: var(--ink);
+    color:#fff;
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size: 12px;
+  }
+  .picker-badge-text{ line-height:1.25; }
+  .picker-badge-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+    color: var(--dim);
+  }
+  .picker-badge-name{
+    font-size: 12.5px;
+    font-weight:700;
+    color: var(--ink);
+  }
+
+  .scanner-ready-hint{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight:700;
+    color: var(--teal);
+    margin-bottom: 14px;
+  }
+  .scanner-ready-hint .dot{
+    width:6px; height:6px; border-radius:50%;
+    background: var(--teal);
+    box-shadow: 0 0 6px var(--teal-glow);
+  }
+
+  .picker-row{
+    margin-bottom: 18px;
+  }
+  .picker-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight:700;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color: var(--dim);
+    margin-bottom: 6px;
+  }
+  .picker-select{
+    width:100%;
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    color: var(--ink);
+    font-family:'Inter', sans-serif;
+    font-weight:700;
+    font-size: 15px;
+    outline:none;
+  }
+  .picker-select:focus{ border-color: var(--orange); }
+
+  .completed-banner{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    background: var(--teal-tint);
+    border: 1.5px solid var(--teal-border);
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight:700;
+    color: var(--teal);
+  }
+  .reopen-link{
+    margin-left:auto;
+    text-decoration:underline;
+    color: var(--dim);
+    font-weight:700;
+    cursor:pointer;
+    flex-shrink:0;
+  }
+
+  .scan-btn{
+    flex-shrink:0;
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    border: 1.5px solid var(--line);
+    background: var(--card-2);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size: 19px;
+    cursor:pointer;
+    color: var(--dim);
+  }
+  .scan-btn:active{ transform: scale(0.9); }
+  .case-add-btn{
+    display:block;
+    width:100%;
+    margin-top:9px;
+    padding:11px 12px;
+    border:0;
+    border-radius:10px;
+    background:var(--orange);
+    color:#fff;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    font-weight:800;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+    cursor:pointer;
+  }
+  .case-add-btn:disabled{ opacity:.35; cursor:default; }
+
+  .finish-btn{
+    width:100%;
+    padding: 18px;
+    border-radius: 14px;
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size: 14px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    text-align:center;
+    cursor:pointer;
+    border: none;
+    background: var(--orange);
+    color: #fff;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 14px rgba(232,97,44,0.3);
+  }
+  .finish-btn:disabled{
+    opacity: 0.3;
+    cursor: default;
+    box-shadow:none;
+  }
+  .crate-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    background: var(--card-2);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .crate-info{
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .closed-crates-note{
+    text-align:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--teal);
+    margin: -6px 0 14px;
+  }
+  .crate-reprint-link{
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .crate-edit-link{
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    color: var(--orange);
+    font-weight: 600;
+    margin-left: 2px;
+  }
+  .crate-reprint-hint{
+    opacity: 0.6;
+  }
+
+  .bt-status{
+    position: fixed;
+    left: 12px;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    z-index: 150;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 8px 12px;
+    border-radius: 20px;
+    background: #2a2a28;
+    color: #999;
+    border: 1px solid #3a3a37;
+    cursor: pointer;
+  }
+  .bt-status.connected{
+    background: var(--teal, #2BBFAA);
+    color: #04231f;
+    border-color: transparent;
+  }
+  #crateFab{
+    position: fixed;
+    right: 18px;
+    bottom: calc(100px + env(safe-area-inset-bottom));
+    z-index: 150;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0px;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    background: var(--ink);
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(20,19,17,0.4);
+    cursor: pointer;
+    padding: 0;
+  }
+  #crateFab:active{ transform: scale(0.94); }
+  #crateFab:disabled{
+    opacity: 0.35;
+    cursor: default;
+  }
+  #crateFab .fab-icon{
+    font-size: 16px;
+    line-height:1;
+    margin-bottom: 1px;
+  }
+  #crateFab .fab-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 8px;
+    font-weight:700;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    opacity:0.7;
+    line-height:1;
+    margin-bottom: 1px;
+  }
+  #crateFab .fab-count{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: 26px;
+    line-height:1;
+  }
+  /* Small corner badge — how many items are packed into the crate shown
+     on the button. Separated out from the big number on purpose: that
+     used to be the ONLY number on this button (no label, no context),
+     which made it easy to mistake for something else entirely, like a
+     specific product's quantity, if it happened to land near an item
+     row with a matching count. The big number is always the crate
+     you're actively filling; this badge is just the item tally in it. */
+  #crateFab .fab-badge{
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--orange);
+    color: #fff;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+  }
+
+  .finish-hint{
+    text-align:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--dim);
+    margin: -4px 0 14px;
+  }
+
+  .modal-overlay{
+    position:fixed;
+    inset:0;
+    background: rgba(20,19,17,0.55);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index: 200;
+    padding: 24px;
+  }
+  .modal-box{
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 20px;
+    padding: 28px 24px;
+    max-width: 380px;
+    width:100%;
+    box-shadow: 0 20px 60px rgba(20,19,17,0.25);
+  }
+  .print-modal-box{
+    max-width: 420px;
+  }
+  .modal-title{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: 26px;
+    margin-bottom: 14px;
+    color: var(--ink);
+  }
+  .modal-stat-row{
+    display:flex;
+    justify-content:space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .modal-actions{
+    display:flex;
+    gap:10px;
+    margin-top: 20px;
+  }
+  .modal-btn{
+    flex:1;
+    padding: 14px;
+    border-radius: 12px;
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size: 12.5px;
+    text-transform:uppercase;
+    text-align:center;
+    cursor:pointer;
+    border: 1.5px solid var(--line);
+    background: var(--card-2);
+    color: var(--ink);
+  }
+  .modal-btn.confirm{
+    background: var(--orange);
+    color: #fff;
+    border-color: var(--orange);
+  }
+
+  #scannerOverlay{
+    position:fixed;
+    inset:0;
+    background:#000;
+    z-index: 300;
+    display:flex;
+    flex-direction:column;
+  }
+  #scannerOverlay .scanner-header{
+    padding: max(20px, env(safe-area-inset-top)) 20px 16px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    color:#fff;
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+  }
+  #scannerOverlay .scanner-close{
+    font-size: 22px;
+    color:#fff;
+    cursor:pointer;
+    padding: 4px 10px;
+  }
+  #reader{ flex:1; }
+  .scan-progress-label{
+    padding: 16px 20px max(16px, env(safe-area-inset-bottom));
+    color:#fff;
+    font-family:'Inter', sans-serif;
+    font-weight:700;
+    font-size: 15px;
+    text-align:center;
+    background: rgba(0,0,0,0.5);
+  }
+
+  #wrongScanAlarm{
+    position:fixed;
+    inset:0;
+    z-index:10000;
+    display:none;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:32px;
+    text-align:center;
+    color:#fff;
+    background:#c91515;
+    animation:wrong-scan-pulse .34s steps(2,end) infinite;
+  }
+  #wrongScanAlarm .alarm-icon{ font-size:78px; line-height:1; }
+  #wrongScanAlarm h2{
+    margin:18px 0 8px;
+    font-family:'Bebas Neue', sans-serif;
+    font-size:72px;
+    line-height:.9;
+    letter-spacing:2px;
+  }
+  #wrongScanAlarm p{
+    margin:0;
+    max-width:560px;
+    font-family:'Inter', sans-serif;
+    font-size:22px;
+    line-height:1.25;
+    font-weight:900;
+  }
+  #wrongScanCode{
+    margin-top:18px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:18px;
+    font-weight:800;
+  }
+  #wrongScanDismiss{
+    margin-top:34px;
+    min-width:240px;
+    padding:18px 24px;
+    border:3px solid #fff;
+    border-radius:16px;
+    background:#fff;
+    color:#9d0808;
+    font-family:'Inter', sans-serif;
+    font-size:20px;
+    font-weight:900;
+  }
+  #scanSuccessToast{
+    position:fixed;
+    left:18px;
+    right:18px;
+    top:18px;
+    z-index:9000;
+    display:none;
+    padding:18px 20px;
+    border:3px solid #fff;
+    border-radius:18px;
+    box-shadow:0 12px 36px rgba(0,0,0,.28);
+    color:#fff;
+    background:#11866f;
+    text-align:center;
+    font-family:'Inter', sans-serif;
+    font-weight:900;
+    pointer-events:none;
+  }
+  #scanSuccessToast .scan-success-title{
+    display:block;
+    font-size:20px;
+    line-height:1.15;
+  }
+  #scanSuccessToast .scan-success-count{
+    display:block;
+    margin-top:6px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:28px;
+    line-height:1;
+  }
+  @keyframes wrong-scan-pulse{
+    0%,100%{ background:#c91515; }
+    50%{ background:#720000; }
+  }
+
+  .item-card{
+    background: var(--card);
+    border: 1.5px solid var(--line);
+    border-radius: 18px;
+    padding: 18px;
+    margin-bottom: 12px;
+    display:flex;
+    align-items:center;
+    gap: 16px;
+    box-shadow: 0 1px 2px rgba(20,19,17,0.03), 0 4px 14px rgba(20,19,17,0.04);
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .item-card.picked{ border-color: var(--teal-border); background: linear-gradient(90deg, var(--teal-tint), var(--card) 40%); }
+  .item-card.missing{ border-color: rgba(218,74,63,0.45); background: linear-gradient(90deg, rgba(218,74,63,0.06), var(--card) 40%); }
+  .item-card.partial{ border-color: rgba(200,140,20,0.5); background: linear-gradient(90deg, rgba(200,140,20,0.08), var(--card) 40%); }
+  .item-card.scan-progress{ border-color: var(--teal-border); background: linear-gradient(90deg, var(--teal-tint), var(--card) 40%); }
+  .item-card.scan-progress .item-status-label{ color: var(--teal); }
+
+  .item-qty{
+    font-family:'Bebas Neue', sans-serif;
+    font-size: 26px;
+    color: var(--dim);
+    width: 44px;
+    flex-shrink:0;
+    text-align:center;
+  }
+  .item-card.picked .item-qty{ color: var(--teal); }
+  .item-card.missing .item-qty{ color: var(--red); }
+  .item-card.partial .item-qty{ color: #B8860B; }
+
+  .item-thumb{
+    flex-shrink:0;
+    width: 52px; height: 52px;
+    border-radius: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    object-fit: cover;
+  }
+  .item-thumb-placeholder{
+    flex-shrink:0;
+    width: 52px; height: 52px;
+    border-radius: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size: 18px;
+    color: var(--dim);
+  }
+
+  .item-info{ flex:1; min-width:0; }
+  .item-title{ font-size: 15.5px; font-weight:600; line-height:1.3; color: var(--ink); }
+  .item-status-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    color: var(--dim);
+    margin-top:3px;
+  }
+  .item-card.picked .item-status-label{ color: var(--teal); }
+  .item-card.missing .item-status-label{ color: var(--red); }
+  .item-card.partial .item-status-label{ color: #B8860B; }
+
+  .partial-link{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    text-decoration:underline;
+    margin-top: 5px;
+    cursor:pointer;
+  }
+
+  .tap-btn{
+    flex-shrink:0;
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    border: 2.5px solid var(--line);
+    background: var(--card-2);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size: 26px;
+    cursor:pointer;
+    transition: all .15s cubic-bezier(0.34,1.56,0.64,1);
+    color: var(--dim);
+  }
+  .tap-btn:active{ transform: scale(0.88); }
+  .item-card.picked .tap-btn{
+    border-color: var(--teal);
+    background: var(--teal-tint-strong);
+    color: var(--teal);
+    box-shadow: 0 4px 16px var(--teal-glow);
+  }
+  .item-card.missing .tap-btn{
+    border-color: var(--red);
+    background: rgba(218,74,63,0.12);
+    color: var(--red);
+    box-shadow: 0 4px 16px var(--red-glow);
+  }
+  .item-card.partial .tap-btn{
+    border-color: #B8860B;
+    background: rgba(184,134,11,0.12);
+    color: #B8860B;
+    box-shadow: 0 4px 16px rgba(184,134,11,0.22);
+  }
+
+  .missing-note-row{
+    margin: -4px 0 12px;
+    padding: 0 4px;
+  }
+  .missing-note-row input{
+    width:100%;
+    background: var(--card);
+    border: 1.5px solid rgba(218,74,63,0.3);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: var(--ink);
+    font-family:'Inter', sans-serif;
+    font-size: 13px;
+    outline:none;
+  }
+  .missing-note-row input::placeholder{ color: var(--dim); }
+
+  .bottom-bar{
+    position: sticky;
+    bottom: 0;
+    background: rgba(247,246,243,0.92);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1.5px solid var(--ink);
+    padding: 16px 5vw max(16px, env(safe-area-inset-bottom));
+    display:flex;
+    gap: 10px;
+    margin: 20px -5vw 0;
+  }
+  .big-btn{
+    flex:1;
+    padding: 16px;
+    border-radius: 14px;
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size: 13px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    text-align:center;
+    text-decoration:none;
+    cursor:pointer;
+    border: 1.5px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    transition: transform .12s ease;
+  }
+  .big-btn:active{ transform: scale(0.97); }
+  .big-btn.primary{
+    background: var(--teal);
+    color: #fff;
+    border-color: var(--teal);
+  }
+  .big-btn.danger{
+    background: rgba(218,74,63,0.10);
+    color: var(--red);
+    border-color: rgba(218,74,63,0.4);
+  }
+  .big-btn:disabled, .big-btn.disabled{
+    opacity:0.35;
+    pointer-events:none;
+  }
+</style>
+<link rel="stylesheet" href="/hf-logistics-theme.css?v=1">
+<script defer src="/essentials-nav.js"></script>
+</head>
+<body class="page-picking">
+
+<nav class="hf-appbar" aria-label="HF Logistics applications">
+  <a class="hf-appbar-brand" href="https://logistics.myhummusfit.com/" aria-label="Back to HF Logistics">
+    <span class="hf-logo-frame"><img src="/assets/logo.png" alt="Hummus Fit"></span>
+    <span><b>HF Logistics</b><small>Warehouse operations</small></span>
+  </a>
+  <div class="hf-appbar-links">
+    <a href="/">Long Island routes</a>
+    <a href="/out-of-state">Out-of-state</a>
+    <a class="active" id="orderPickingNav" href="/picking">Order picking</a>
+    <a href="/essentials" data-essentials-nav hidden>Essentials</a>
+  </div>
+  <a class="hf-hub-link" href="https://logistics.myhummusfit.com/">Open logistics hub <span aria-hidden="true">↗</span></a>
+</nav>
+
+<header>
+  <div class="eyebrow"><span class="dot"></span>Hummus Fit / Warehouse</div>
+  <h1 id="pageTitle">PICK <span>LIST</span></h1>
+  <a class="back-link" id="backLink" href="#" style="display:none;">&larr; All Orders</a>
+  <a href="/sku-coverage" style="position:absolute; top:20px; right:20px; font-family:'JetBrains Mono', monospace; font-size:10.5px; font-weight:700; text-transform:uppercase; color:var(--dim); text-decoration:none;">Barcode Coverage →</a>
+</header>
+
+<main id="mainContent">
+  <div class="empty-state">Loading…</div>
+</main>
+
+<div id="modalContainer"></div>
+<div id="scannerOverlay" style="display:none;">
+  <div class="scanner-header">
+    <span>Scan item barcode</span>
+    <span class="scanner-close" id="scannerCloseBtn">✕</span>
+  </div>
+  <div id="reader"></div>
+  <div id="scanProgressLabel" class="scan-progress-label"></div>
+</div>
+
+<div id="wrongScanAlarm" role="alertdialog" aria-modal="true" aria-live="assertive">
+  <div class="alarm-icon" aria-hidden="true">⚠</div>
+  <h2>WRONG ITEM</h2>
+  <p id="wrongScanMessage">This barcode is not needed for the current order.</p>
+  <div id="wrongScanCode"></div>
+  <button id="wrongScanDismiss" type="button">STOP ALARM</button>
+</div>
+<div id="scanSuccessToast" role="status" aria-live="polite">
+  <span class="scan-success-title" id="scanSuccessTitle"></span>
+  <span class="scan-success-count" id="scanSuccessCount"></span>
+</div>
+
+<!-- Invisible input that captures real Bluetooth scanner "keyboard"
+     input. A paired hardware scanner types the barcode into whatever
+     text field is focused, then sends Enter — this field stays
+     silently focused during picking so a scan works no matter what
+     the picker is looking at on screen, no button tap required.
+     IMPORTANT: this must stay INSIDE the visible viewport (top:0;
+     left:0), not off-screen at a negative offset. renderOrder() calls
+     focusHwScanInput() after every single item action, and re-focusing
+     an element parked outside the viewport makes mobile browsers
+     auto-scroll the page to reveal it — that was the "page jumps up
+     every time I fulfill an item" bug (8/17/2026). Fixed-position at
+     0,0 is always inside the viewport regardless of scroll, so no
+     scroll-into-view is ever triggered, while opacity:0 and
+     pointer-events:none keep it fully invisible and untappable. -->
+<input type="text" id="hwScanInput" inputmode="none" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+  style="position:fixed; top:0; left:0; width:1px; height:1px; opacity:0; pointer-events:none;">
+
+<!-- Floating "New Crate" button — lives outside the scrolling item
+     list entirely, always reachable regardless of order size, so a
+     70-item order never needs scrolling to the bottom just to close
+     out a crate. -->
+<button id="crateFab" style="display:none;">
+  <span class="fab-badge" id="crateFabItemCount">0</span>
+  <span class="fab-icon">📦</span>
+  <span class="fab-label">Crate</span>
+  <span class="fab-count" id="crateFabCount">1</span>
+</button>
+
+<!-- The NETUM print companion sends ZPL automatically over Wi-Fi.
+     Other devices retain Android's normal print dialog. -->
+<div id="btPrinterStatus" class="bt-status connected">🖨️ Zebra 4×3 ready</div>
+
+<script src="/crate-label-layout.js"></script>
+<script src="/crate-label-zpl.js"></script>
+<script src="/essentials-label-zpl.js"></script>
+<script>
+(function(){
+  function fmtTime(iso){
+    if(!iso) return '';
+    return new Date(iso).toLocaleTimeString('en-US', { timeZone:'America/New_York', hour:'numeric', minute:'2-digit' });
+  }
+  function escapeHtml(s){
+    return (s==null?'':String(s)).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+  }
+
+  var view = 'list';
+  var pickingList = [];
+  var orderDetail = null;
+  var pickerRoster = null;
+  var pickerRosterRequest = null;
+  var scanningForIdx = null;
+  var html5QrCode = null;
+  var pushSubscribedFlag = false;
+  var urlParams = new URLSearchParams(window.location.search);
+  var pickingWorkflow = urlParams.get('workflow') === 'essentials' ? 'essentials' : 'orders';
+
+  function workflowBody(data){
+    data.workflow = pickingWorkflow;
+    if(orderDetail && data.stopName === orderDetail.stopName) data.orderId=orderDetail.orderId;
+    return JSON.stringify(data);
+  }
+
+  function workflowQuery(){
+    return '?workflow=' + encodeURIComponent(pickingWorkflow);
+  }
+
+  function applyPickerRoster(){
+    if(!orderDetail || !pickerRoster) return;
+    orderDetail.pickers = pickerRoster.slice();
+    var select = document.getElementById('pickerSelect');
+    // Let an open native selection finish before changing its options.
+    if(!select || document.activeElement === select) return;
+    var names = Array.from(select.options).slice(1).map(function(option){ return option.value; });
+    if(JSON.stringify(names) === JSON.stringify(pickerRoster)) return;
+    var selected = select.value;
+    var options = document.createDocumentFragment();
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '— Select your name —';
+    options.appendChild(placeholder);
+    pickerRoster.forEach(function(name){
+      var option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      options.appendChild(option);
+    });
+    select.replaceChildren(options);
+    select.value = pickerRoster.indexOf(selected) !== -1 ? selected : '';
+  }
+
+  function refreshPickerRoster(){
+    if(document.hidden || pickerRosterRequest) return pickerRosterRequest;
+    pickerRosterRequest = fetch('/api/picking-roster', {
+      cache:'no-store', signal:AbortSignal.timeout(8000)
+    }).then(function(response){
+      if(!response.ok) throw new Error('Picker list unavailable');
+      return response.json();
+    }).then(function(data){
+      if(!Array.isArray(data.pickers) || !data.pickers.length ||
+          data.pickers.some(function(name){ return typeof name !== 'string' || !name.trim(); }) ||
+          new Set(data.pickers).size !== data.pickers.length) return;
+      pickerRoster = data.pickers.slice();
+      applyPickerRoster();
+    }).catch(function(){ /* Keep the current list until the next successful check. */ })
+      .finally(function(){ pickerRosterRequest = null; });
+    return pickerRosterRequest;
+  }
+
+  document.addEventListener('focusout', function(event){
+    if(event.target.id === 'pickerSelect') setTimeout(applyPickerRoster,0);
+  });
+  window.addEventListener('pageshow',refreshPickerRoster);
+  window.addEventListener('focus',refreshPickerRoster);
+  window.addEventListener('online',refreshPickerRoster);
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden) refreshPickerRoster();
+  });
+
+  if(pickingWorkflow === 'essentials'){
+    document.getElementById('orderPickingNav').classList.remove('active');
+    document.querySelector('[data-essentials-nav]').classList.add('active');
+    document.querySelector('[data-essentials-nav]').hidden = false;
+    document.getElementById('pageTitle').innerHTML = 'ESSENTIALS <span>PICKING</span>';
+    document.getElementById('backLink').textContent = '← All Essentials';
+    document.getElementById('btPrinterStatus').textContent = '🖨️ ZD620 3×1 ready';
+  }
+
+  function pushSupported(){
+    return 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+  }
+
+  function urlBase64ToUint8Array(base64String){
+    var padding = '='.repeat((4 - base64String.length % 4) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var rawData = atob(base64);
+    var outputArray = new Uint8Array(rawData.length);
+    for(var i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+  }
+
+  function subscribeToPush(){
+    if(!pushSupported()) return Promise.resolve();
+    return navigator.serviceWorker.register('/service-worker.js')
+      .then(function(reg){ return reg.pushManager.getSubscription().then(function(existing){ return { reg: reg, existing: existing }; }); })
+      .then(function(r){
+        if(r.existing) { pushSubscribedFlag = true; return r.existing; }
+        return fetch('/api/push-vapid-key').then(function(res){ return res.json(); }).then(function(data){
+          return r.reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(data.publicKey)
+          });
+        });
+      })
+      .then(function(sub){
+        if(!sub) return;
+        pushSubscribedFlag = true;
+        return fetch('/api/push-subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(sub)
+        });
+      })
+      .catch(function(err){ console.error('Push subscribe failed:', err); });
+  }
+
+  function wireNotifBanner(){
+    var btn = document.getElementById('enableNotifsBtn');
+    if(!btn) return;
+    btn.addEventListener('click', function(){
+      if(Notification.permission === 'denied'){
+        alert('Notifications were previously blocked for this app. To turn them back on, check this device\'s notification settings for the Route Board home screen icon.');
+        return;
+      }
+      Notification.requestPermission().then(function(permission){
+        if(permission === 'granted'){
+          subscribeToPush().then(function(){ renderList(); });
+        } else {
+          renderList();
+        }
+      });
+    });
+  }
+
+  function ringSvg(picked, missing, total){
+    var done = picked + missing;
+    var pct = total > 0 ? done / total : 0;
+    var r = 24, c = 2 * Math.PI * r;
+    var offset = c * (1 - pct);
+    var color = pct >= 1 ? 'var(--teal)' : 'var(--orange)';
+    return '<svg width="56" height="56" viewBox="0 0 56 56">' +
+      '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="5"/>' +
+      '<circle cx="28" cy="28" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" ' +
+        'stroke-dasharray="' + c + '" stroke-dashoffset="' + offset + '" style="transition: stroke-dashoffset .4s ease;"/>' +
+      '</svg>';
+  }
+
+  function orderTimesLabel(stop){
+    var orders = stop.orders || [];
+    if(orders.length <= 1){
+      var iso = orders.length === 1 ? orders[0].createdAt : null;
+      return iso ? fmtTime(iso) : '';
+    }
+    // Multiple orders merged into this one picklist — show each order's
+    // name + time so it's clear this stop placed more than one order today.
+    return orders.map(function(o){
+      return (o.name ? escapeHtml(o.name) + ' ' : '') + fmtTime(o.createdAt);
+    }).join(' &nbsp;+&nbsp; ');
+  }
+
+  function renderList(){
+    view = 'list';
+    document.body.classList.remove('b2b-mode');
+    document.getElementById('pageTitle').innerHTML = pickingWorkflow === 'essentials'
+      ? 'ESSENTIALS <span>PICKING</span>'
+      : 'PICK <span>LIST</span>';
+    document.getElementById('backLink').style.display = 'none';
+    updateCrateFab();
+    var main = document.getElementById('mainContent');
+
+    var notifBanner = '';
+    if(pushSupported() && Notification.permission !== 'granted'){
+      notifBanner = '<button id="enableNotifsBtn" class="notif-banner">🔔 Get notified the moment a new order comes in — tap to turn on</button>';
+    } else if(pushSupported() && Notification.permission === 'granted' && !pushSubscribedFlag){
+      // Permission was granted (maybe in a previous session) but this
+      // device isn't actually subscribed yet — finish silently rather
+      // than asking again, since permission's already been given.
+      subscribeToPush();
+    }
+
+    if(pickingList.length === 0){
+      main.innerHTML = notifBanner + '<div class="empty-state">' + (pickingWorkflow === 'essentials'
+        ? 'No Essentials lines are waiting right now.'
+        : 'No orders in the current picking window yet.<br>Check back once today\'s orders start coming in.') + '</div>';
+      wireNotifBanner();
+      return;
+    }
+
+    var html = notifBanner;
+    pickingList.forEach(function(stop){
+      var done = stop.pickedUnits !== undefined ? stop.pickedUnits + stop.missingUnits : stop.pickedCount + stop.missingCount;
+      var total = stop.totalUnits !== undefined ? stop.totalUnits : stop.totalItems;
+      var progressNoun = stop.totalUnits !== undefined ? 'units' : 'items';
+      var cardClass = 'stop-card' + (stop.isComplete ? ' complete' : '') + (stop.isB2B ? ' b2b' : '');
+      html +=
+        '<div class="' + cardClass + '" data-stop="' + stop.stopName + '">' +
+          '<div class="stop-info">' +
+            '<div class="stop-name">' + stop.stopName + '</div>' +
+            '<div class="stop-order">' + stop.orderName + ' — ' + done + '/' + total + ' ' + progressNoun + '</div>' +
+            '<div class="stop-order-time" style="font-size:11px; color:var(--dim); margin-top:2px;">' + orderTimesLabel(stop) + '</div>' +
+            (stop.isB2B ? '<div class="b2b-tag">Out of State</div>' : '') +
+            (stop.isComplete ? '<div class="stop-badge-complete" style="margin-top:8px; display:inline-block;">' + (stop.deliveryComplete ? 'Delivered' : stop.retainedAfterFulfillment ? 'Ready for delivery' : 'Picking saved') + '</div>' : '') +
+            (stop.completion && !stop.isB2B?'<div class="order-sub">Food: '+(stop.completion.foodComplete?'saved':'pending')+' · Essentials: '+(stop.completion.essentialsComplete?'saved':'pending')+'<br>Shopify: '+escapeHtml(stop.completion.shopifyStatus.replace(/_/g,' '))+'</div>':'')+
+          '</div>' +
+          '<div class="stop-progress-ring">' + ringSvg(stop.pickedUnits !== undefined ? stop.pickedUnits : stop.pickedCount, stop.missingUnits !== undefined ? stop.missingUnits : stop.missingCount, total) +
+            '<div class="stop-progress-label">' + done + '/' + total + '</div>' +
+          '</div>' +
+        '</div>';
+    });
+    main.innerHTML = html;
+    wireNotifBanner();
+
+    document.querySelectorAll('.stop-card').forEach(function(card){
+      card.addEventListener('click', function(){
+        openOrder(card.dataset.stop);
+      });
+    });
+  }
+
+  function nextItemStatus(current){
+    if(current === 'picked') return 'missing';
+    if(current === 'missing') return 'not_picked';
+    return 'picked';
+  }
+
+  // ---- Finish confirmation modal ----
+  function closeModal(){
+    document.getElementById('modalContainer').innerHTML = '';
+  }
+
+  function showFinishConfirmation(picked, missing, partial, total){
+    var html =
+      '<div class="modal-overlay" id="finishModalOverlay">' +
+        '<div class="modal-box">' +
+          '<div class="modal-title">Finish Order?</div>' +
+          '<div class="modal-stat-row"><span>Picked</span><span>' + picked + '</span></div>' +
+          '<div class="modal-stat-row"><span>Partial (short)</span><span>' + partial + '</span></div>' +
+          '<div class="modal-stat-row"><span>Missing</span><span>' + missing + '</span></div>' +
+          '<div class="modal-stat-row"><span>Total items</span><span>' + total + '</span></div>' +
+          (pickingWorkflow === 'essentials' ? '<p>Only scanned cases will ship. Confirmed missing cases remain on backorder. Saving this completion does not confirm store receipt or inventory corrections.</p>' : '') +
+          '<div class="modal-actions">' +
+            '<div class="modal-btn" id="modalCancelBtn">Cancel</div>' +
+            '<div class="modal-btn confirm" id="modalConfirmBtn">Confirm &amp; Finish</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.getElementById('modalContainer').innerHTML = html;
+
+    document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+    document.getElementById('finishModalOverlay').addEventListener('click', function(e){
+      if(e.target.id === 'finishModalOverlay') closeModal();
+    });
+    document.getElementById('modalConfirmBtn').addEventListener('click', function(){
+      this.style.pointerEvents='none';
+      this.textContent='Saving…';
+      fetch('/api/picking-finish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: workflowBody({ stopName: orderDetail.stopName })
+      }).then(function(r){
+        return r.json().then(function(data){ return { ok: r.ok, data: data }; });
+      }).then(function(result){
+        closeModal();
+        if(!result.ok || result.data.error){
+          alert(result.data.error || 'Could not finish this order.');
+          return;
+        }
+        orderDetail.completedAt = result.data.completedAt;
+        orderDetail.completedBy = result.data.completedBy;
+        orderDetail.completion = result.data.completion;
+        if(result.data.closedCrates){ orderDetail.closedCrates = result.data.closedCrates; }
+        renderOrder();
+        // Print the final crate's label too, so every crate has one by
+        // the time the order is done — even if "New Crate" was never
+        // tapped for this last box.
+        if(pickingWorkflow !== 'essentials' && result.data.finalCrateNumber){
+          printCrateLabel(orderDetail.stopName, result.data.finalCrateNumber);
+        }
+        var fulfillmentFailures = (result.data.fulfillment || []).filter(function(entry){ return !entry.ok; });
+        if(result.data.waitingForWorkflow){
+          alert((pickingWorkflow === 'essentials' ? 'Essentials' : 'Food picking') + ' is complete. Shopify fulfillment is safely waiting for ' + (result.data.waitingForWorkflow === 'essentials' ? 'Essentials Picking' : 'Food Picking') + ' to finish.');
+        } else if(fulfillmentFailures.length){
+          alert('Picking is saved, but Shopify has not confirmed fulfillment yet. This order will stay on the board for a manager to review.');
+        } else if(result.data.removedFromBoard){
+          loadList();
+        }
+      }).catch(function(err){
+        closeModal();
+        alert('Confirmation response was lost. Your saved scans are not cleared. Reload this order and use Retry / check Shopify status; do not restart or rescan. ' + err.message);
+        openOrder(orderDetail.stopName);
+      });
+    });
+  }
+
+  // ---- Barcode scanning ----
+  function requirePickerSelected(){
+    if(orderDetail && orderDetail.pickedBy){ return true; }
+    alert("Select who's picking this order first — tap the name dropdown at the top of the screen.");
+    var pickerEl = document.getElementById('pickerSelect');
+    if(pickerEl){ pickerEl.focus(); }
+    return false;
+  }
+
+  var cameraScannerLibraryPromise = null;
+  function loadCameraScannerLibrary(){
+    if(typeof Html5Qrcode !== 'undefined') return Promise.resolve();
+    if(cameraScannerLibraryPromise) return cameraScannerLibraryPromise;
+    cameraScannerLibraryPromise = new Promise(function(resolve, reject){
+      var script = document.createElement('script');
+      script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+      script.async = true;
+      script.onload = function(){ resolve(); };
+      script.onerror = function(){ reject(new Error('Camera scanner failed to load.')); };
+      document.head.appendChild(script);
+    });
+    return cameraScannerLibraryPromise;
+  }
+
+  function openScanner(idx){
+    if(!requirePickerSelected()) return;
+    scanningForIdx = idx;
+    lastScanTime = 0;
+    lastScanCode = null;
+    document.getElementById('scannerOverlay').style.display = 'flex';
+    var item = orderDetail.lineItems[idx];
+    var scannedSoFar = (orderDetail.itemScannedCount && orderDetail.itemScannedCount[idx]) || 0;
+    var progressEl = document.getElementById('scanProgressLabel');
+    if(progressEl){
+      progressEl.textContent = scannedSoFar > 0
+        ? ('Scanned ' + scannedSoFar + ' of ' + item.quantity + ' — keep scanning')
+        : ('Scan ' + item.title + ' — ' + item.quantity + ' needed');
+    }
+    if(typeof Html5Qrcode === 'undefined'){
+      loadCameraScannerLibrary().then(function(){
+        if(scanningForIdx === idx) openScanner(idx);
+      }).catch(function(error){
+        alert(error.message + ' Check your connection and try again.');
+        closeScanner();
+      });
+      return;
+    }
+    html5QrCode = new Html5Qrcode("reader", {
+      // Explicit, not relying on the library's default — products are
+      // scanned via their real retail barcode (UPC/EAN), not a QR code,
+      // so every common 1D format needs to actually be turned on.
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.QR_CODE
+      ]
+    });
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 280, height: 140 } },
+      function(decodedText){
+        handleScanResult(decodedText);
+      },
+      function(){ /* ignore per-frame scan misses */ }
+    ).catch(function(err){
+      alert('Could not access the camera: ' + err);
+      closeScanner();
+    });
+  }
+
+  function closeScanner(){
+    document.getElementById('scannerOverlay').style.display = 'none';
+    if(html5QrCode){
+      html5QrCode.stop().catch(function(){}).then(function(){
+        html5QrCode.clear();
+        html5QrCode = null;
+      });
+    }
+    scanningForIdx = null;
+  }
+
+  // Fires on every successful scan match — hardware scanner or camera —
+  // so the picker gets an immediate physical + audible "got it" without
+  // having to look at the screen. Synthesized register-bell chime (two
+  // quick bright tones) rather than a hosted audio file, so there's
+  // nothing to fail to load on a bad warehouse wifi connection.
+  var scanAudioCtx = null;
+  function scanAudioContext(){
+    if(!scanAudioCtx){ scanAudioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    if(scanAudioCtx.state === 'suspended'){ scanAudioCtx.resume().catch(function(){}); }
+    return scanAudioCtx;
+  }
+  function playScanFeedback(){
+    if(navigator.vibrate){ navigator.vibrate(60); }
+    try{
+      var ctx = scanAudioContext();
+      var now = ctx.currentTime;
+      [[1568, now, 0.09], [1976, now + 0.07, 0.16]].forEach(function(t){
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = t[0];
+        gain.gain.setValueAtTime(0.0001, t[1]);
+        gain.gain.exponentialRampToValueAtTime(0.3, t[1] + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t[1] + t[2]);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t[1]);
+        osc.stop(t[1] + t[2] + 0.02);
+      });
+    } catch(e){ /* audio unavailable — never block scanning over this */ }
+  }
+
+  // A wrong product needs to stop the picker before it reaches the crate.
+  // Use a full-screen flashing red interruption, a repeating harsh two-tone
+  // alarm, and a long vibration pattern. Everything is generated locally so
+  // it still works if warehouse internet is slow or briefly unavailable.
+  function playWrongScanAlarm(){
+    if(navigator.vibrate){ navigator.vibrate([240,90,240,90,480,120,480]); }
+    try{
+      var ctx = scanAudioContext();
+      var now = ctx.currentTime;
+      for(var i = 0; i < 8; i++){
+        var start = now + i * 0.19;
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = i % 2 ? 520 : 1040;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.7, start + 0.01);
+        gain.gain.setValueAtTime(0.7, start + 0.13);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.19);
+      }
+    }catch(e){ /* the red screen and vibration still provide the warning */ }
+  }
+
+  function showWrongScanAlarm(scannedCode, message){
+    document.getElementById('wrongScanMessage').textContent = message || 'This barcode is not needed for the current order.';
+    document.getElementById('wrongScanCode').textContent = scannedCode ? ('SCANNED: ' + scannedCode) : '';
+    document.getElementById('wrongScanAlarm').style.display = 'flex';
+    playWrongScanAlarm();
+    document.getElementById('wrongScanDismiss').focus();
+  }
+
+  function dismissWrongScanAlarm(){
+    document.getElementById('wrongScanAlarm').style.display = 'none';
+    if(navigator.vibrate){ navigator.vibrate(0); }
+    setTimeout(focusHwScanInput, 50);
+  }
+
+  document.getElementById('wrongScanDismiss').addEventListener('click', dismissWrongScanAlarm);
+
+  var scanSuccessTimer = null;
+  function showScanSuccess(title, scannedCount, totalQty){
+    var toast = document.getElementById('scanSuccessToast');
+    document.getElementById('scanSuccessTitle').textContent = '✓ ' + title;
+    document.getElementById('scanSuccessCount').textContent = scannedCount + ' / ' + totalQty + ' SCANNED';
+    toast.style.display = 'block';
+    if(scanSuccessTimer){ clearTimeout(scanSuccessTimer); }
+    scanSuccessTimer = setTimeout(function(){ toast.style.display = 'none'; }, 2200);
+  }
+
+  function clientBarcodeVariants(value){
+    var code = String(value || '').trim();
+    var variants = new Set([code]);
+    if(/^\d{11}$/.test(code)){
+      var sum = 0;
+      for(var i = 0; i < code.length; i++) sum += Number(code[i]) * (i % 2 === 0 ? 3 : 1);
+      variants.add(code + String((10 - (sum % 10)) % 10));
+    }
+    if(/^0\d+$/.test(code)) variants.add(code.replace(/^0/, ''));
+    if(/^\d+$/.test(code)) variants.add('0' + code);
+    return variants;
+  }
+
+  function itemMatchesScan(item, scannedCode){
+    var expectedCodes = Array.isArray(item.scanCodes) && item.scanCodes.length
+      ? item.scanCodes
+      : [item.scanCode || item.sku || ''];
+    var scanned = String(scannedCode || '').trim();
+    if(!scanned) return false;
+    return expectedCodes.some(function(value){
+      var expected = String(value || '').trim();
+      return expected && (
+        clientBarcodeVariants(scanned).has(expected) ||
+        clientBarcodeVariants(expected).has(scanned)
+      );
+    });
+  }
+
+  var lastScanTime = 0;
+  var lastScanCode = null;
+  function handleScanResult(scannedCode){
+    if(scanningForIdx === null) return;
+    var idx = scanningForIdx;
+    var item = orderDetail.lineItems[idx];
+    var expectedSku = (item.scanCode || item.sku || '').trim();
+    var scanned = (scannedCode || '').trim();
+
+    if(!expectedSku){
+      closeScanner();
+      alert('No barcode on file for this item yet — mark it picked manually.');
+      return;
+    }
+
+    // The camera fires this callback up to 10x/second — without a
+    // cooldown, holding ONE physical item in view for even half a
+    // second would register as several scans instead of one, silently
+    // over-counting toward the total needed. 1.5s is enough time for a
+    // picker to set one unit aside and bring the next one into frame.
+    var now = Date.now();
+    if(scanned === lastScanCode && (now - lastScanTime) < 1500) return;
+
+    if(!itemMatchesScan(item, scanned)){
+      // Wrong item — this is worth interrupting for, so close and alert
+      // rather than silently ignoring a real mismatch.
+      closeScanner();
+      showWrongScanAlarm(scanned, 'Expected "' + item.title + '". Put this product back and scan the correct item.');
+      return;
+    }
+
+    lastScanTime = now;
+    lastScanCode = scanned;
+
+    // Route through the same server-authoritative counting logic as the
+    // hardware scanner — one scan = one physical unit, not the whole
+    // line item, so a 30-unit order genuinely needs 30 scans.
+    fetch('/api/picking-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: workflowBody({ stopName: orderDetail.stopName, scannedCode: scanned })
+    }).then(function(r){ return r.json(); }).then(function(result){
+      if(!result.matched){
+        closeScanner();
+        alert(result.needsPicker ? "Select who's picking this order first." : (result.alreadyResolved ? 'That item is already fully accounted for.' : 'Could not match that scan — try again.'));
+        return;
+      }
+      playScanFeedback();
+      orderDetail.itemStatus = result.itemStatus;
+      orderDetail.itemScannedCount = result.itemScannedCount;
+      orderDetail.itemCrateNumber = result.itemCrateNumber;
+      orderDetail.itemCrateBreakdown = result.itemCrateBreakdown;
+      orderDetail.currentCrateNumber = result.currentCrateNumber;
+      if(pickingWorkflow === 'essentials'){
+        printEssentialsCaseLabel(result.itemIndex, result.scannedCount, result.totalQty, result.caseLabelJobId);
+      }
+      showScanSuccess(result.itemTitle || item.title, result.scannedCount || result.itemScannedCount[idx], result.totalQty || item.quantity);
+      var nowFullyPicked = result.itemStatus[idx] === 'picked';
+      if(nowFullyPicked){
+        // Fully accounted for — nothing left to scan for this item, so
+        // now it makes sense to close and return to the order.
+        closeScanner();
+        renderOrder();
+      } else {
+        // Still more to go — keep the camera running and just update
+        // the live count on screen, so the picker can immediately bring
+        // the next physical unit into view without reopening anything.
+        var progressEl = document.getElementById('scanProgressLabel');
+        if(progressEl){
+          progressEl.textContent = 'Scanned ' + result.itemScannedCount[idx] + ' of ' + item.quantity + ' — keep scanning';
+        }
+        // The crate button sits behind this full-screen scanner overlay,
+        // but it needs to already reflect the units just scanned by the
+        // time the picker closes the scanner — otherwise it shows a
+        // stale pre-scan count until some unrelated re-render happens to
+        // fire. Cheap to just refresh it here on every unit scanned.
+        updateCrateFab();
+      }
+    }).catch(function(err){
+      closeScanner();
+      alert('Could not reach the server: ' + err.message);
+    });
+  }
+
+  document.getElementById('scannerCloseBtn').addEventListener('click', closeScanner);
+
+  // ---- Floating "New Crate" button ----
+  // Wired once, lives outside the re-rendered content, so it stays
+  // reachable and functional no matter how far down a long order the
+  // picker has scrolled.
+  var crateFabEl = document.getElementById('crateFab');
+  var crateFabCountEl = document.getElementById('crateFabCount');
+  var crateFabItemCountEl = document.getElementById('crateFabItemCount');
+
+  function updateCrateFab(){
+    if(pickingWorkflow === 'essentials' || view !== 'order' || !orderDetail || orderDetail.completedAt){
+      crateFabEl.style.display = 'none';
+      return;
+    }
+    // Real unit count, not a line-item count, and split-aware: a
+    // large-quantity item can legitimately have some units already
+    // packed in an earlier crate and the rest going into this one, if
+    // "New Crate" got tapped mid-scan. itemCrateBreakdown tracks exactly
+    // how many units of each item are in EACH crate, so this reads the
+    // real count for the crate that's active right now instead of
+    // assuming an item belongs entirely to one crate — that assumption
+    // was the bug: continuing to scan the same (or another) item after
+    // switching crates kept crediting the crate that item was FIRST
+    // scanned into, so the new crate's badge stayed stuck at 0.
+    var unitsInCurrentCrate = 0;
+    orderDetail.lineItems.forEach(function(item, idx){
+      var breakdown = orderDetail.itemCrateBreakdown && orderDetail.itemCrateBreakdown[idx];
+      if(breakdown && breakdown[orderDetail.currentCrateNumber]){
+        unitsInCurrentCrate += breakdown[orderDetail.currentCrateNumber];
+        return;
+      }
+      // Manual tap-to-pick items never get split across crates (one
+      // instant action, one crate) — itemCrateNumber still covers those.
+      if(!orderDetail.itemCrateNumber || orderDetail.itemCrateNumber[idx] !== orderDetail.currentCrateNumber) return;
+      var status = orderDetail.itemStatus ? orderDetail.itemStatus[idx] : undefined;
+      if(status === 'partial' && orderDetail.itemPickedQty && orderDetail.itemPickedQty[idx] !== undefined){
+        unitsInCurrentCrate += orderDetail.itemPickedQty[idx];
+      } else if(status === 'picked'){
+        unitsInCurrentCrate += item.quantity;
+      }
+    });
+    crateFabEl.style.display = 'flex';
+    crateFabEl.disabled = unitsInCurrentCrate === 0;
+    // Big number: which crate you're actively packing into right now —
+    // stays meaningful however far you've scrolled. Small corner badge:
+    // total units physically in it so far.
+    crateFabCountEl.textContent = orderDetail.currentCrateNumber;
+    crateFabItemCountEl.textContent = unitsInCurrentCrate;
+  }
+
+  crateFabEl.addEventListener('click', function(){
+    if(!orderDetail) return;
+    crateFabEl.disabled = true;
+    fetch('/api/picking-new-crate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: workflowBody({ stopName: orderDetail.stopName })
+    }).then(function(r){
+      return r.json().then(function(data){ return { ok: r.ok, data: data }; });
+    }).then(function(result){
+      if(!result.ok || result.data.error){
+        alert(result.data.error || 'Could not close this crate.');
+        updateCrateFab();
+        return;
+      }
+      orderDetail.closedCrates = orderDetail.closedCrates || [];
+      orderDetail.closedCrates.push(result.data.closedCrateNumber);
+      orderDetail.currentCrateNumber = result.data.currentCrateNumber;
+      renderOrder();
+      // Print the just-closed crate's label directly, right on this
+      // screen — no tab switch, tap Print and keep picking.
+      printCrateLabel(orderDetail.stopName, result.data.closedCrateNumber);
+    }).catch(function(err){
+      alert('Could not reach the server: ' + err.message);
+      updateCrateFab();
+    });
+  });
+
+  // ---- Real Bluetooth (hardware) scanner support ----
+  // A paired Bluetooth scanner acts like a keyboard: it types the
+  // barcode into this invisible field, then sends Enter automatically.
+  // Unlike the camera flow, no item needs to be pre-selected — the
+  // picker just scans whatever product is in their hand, and the
+  // system finds which line item it matches.
+  var hwScanInputEl = document.getElementById('hwScanInput');
+  var lastHandledScanCode = '';
+  var lastHandledScanAt = 0;
+  var nativeScanCursor = null;
+  var nativeScannerAvailable = false;
+
+  // Zebra desktop printers are connected through the operating-system or
+  // Android Zebra Print service. This status control opens setup guidance.
+  function btStatusEl(){ return document.getElementById('btPrinterStatus'); }
+
+  async function bridgeRequest(path, options, timeoutMs){
+    var controller = new AbortController();
+    var timer = setTimeout(function(){ controller.abort(); }, timeoutMs);
+    try{
+      return await fetch('http://127.0.0.1:8877' + path, Object.assign({}, options || {}, { signal:controller.signal, cache:'no-store' }));
+    }finally{
+      clearTimeout(timer);
+    }
+  }
+
+  async function autoPrintAvailable(){
+    if(typeof createCrateLabelZpl !== 'function') return false;
+    try{
+      var response = await bridgeRequest('/status', {}, 1500);
+      if(response.ok){
+        btStatusEl().textContent = '🖨️ Auto Print ready';
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+
+  // Essentials arrive as their own physical cases rather than being packed
+  // into route crates. Every confirmed case scan gets exactly one compact
+  // ZD620 label immediately, with a deterministic job ID so a browser retry
+  // cannot print the same case twice.
+  async function printEssentialsCaseLabel(itemIndex, scannedCount, totalQty, caseLabelJobId){
+    var item = orderDetail && orderDetail.lineItems && orderDetail.lineItems[itemIndex];
+    if(!item || typeof createEssentialsCaseLabelZpl !== 'function') return;
+    try{
+      if(!await autoPrintAvailable()) throw new Error('HF Auto Print is not ready.');
+      var caseNumber = Math.max(1, Number(scannedCount) || 1);
+      var caseTotal = Math.max(caseNumber, Number(totalQty) || Number(item.quantity) || 1);
+      var cleanOrder = String(orderDetail.orderName || 'ORDER').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30);
+      var jobId = caseLabelJobId || ('essentials-case-' + cleanOrder + '-' + itemIndex + '-' + caseNumber);
+      var sent = await bridgeRequest('/print', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'X-HF-Print':'1' },
+        body:JSON.stringify({
+          printer:'essentials',
+          jobId:jobId,
+          zpl:createEssentialsCaseLabelZpl({
+            stopNameUpper:String(orderDetail.stopName || '').toUpperCase(),
+            orderName:orderDetail.orderName,
+            itemTitle:item.title,
+            caseNumber:caseNumber,
+            totalCases:caseTotal
+          })
+        })
+      }, 8000);
+      var result = await sent.json();
+      if(!sent.ok || !result.ok) throw new Error(result.message || 'ZD620 did not accept the label.');
+      btStatusEl().textContent = '🖨️ ' + item.title + ' — case ' + caseNumber + '/' + caseTotal + ' labeled';
+    }catch(error){
+      alert('Case scan was saved, but its 3×1 label did not print: ' + error.message + '\nKeep this case aside and retry before finishing.');
+    }
+  }
+
+  // On a NETUM with HF Auto Print, the crate goes straight to the Zebra
+  // without an Android dialog. Devices without the companion retain the
+  // tested 4x3 system-print path so no saved crate loses its label.
+  async function printCrateLabel(stopName, crateNumber){
+    try{
+      var response = await fetch('/api/crate-label-data/' + encodeURIComponent(stopName) + '/' + encodeURIComponent(crateNumber) + workflowQuery(), { cache:'no-store' });
+      var data = await response.json();
+      if(!response.ok || data.error) throw new Error(data.error || 'Could not load crate label.');
+      if(await autoPrintAvailable()){
+        var labelPages = pickingWorkflow === 'essentials'
+          ? [createEssentialsLabelZpl(data, crateNumber)]
+          : createCrateLabelZpl.pages(data, crateNumber);
+        var jobId = String(stopName) + '/' + crateNumber + '/' + Date.now() + '/' + Math.random().toString(36).slice(2);
+        for(var pageIndex = 0; pageIndex < labelPages.length; pageIndex++){
+          var sent;
+          try{
+            sent = await bridgeRequest('/print', {
+              method:'POST',
+              headers:{ 'Content-Type':'application/json', 'X-HF-Print':'1' },
+              body:JSON.stringify({ printer:pickingWorkflow === 'essentials' ? 'essentials' : 'orders', jobId:jobId + '/' + (pageIndex + 1), zpl:labelPages[pageIndex] })
+            }, 8000);
+          }catch(bridgeError){
+            throw new Error('NETUM did not confirm label ' + (pageIndex + 1) + '/' + labelPages.length + '. Check its notification and use Reprint if needed.');
+          }
+          var result = await sent.json();
+          if(!sent.ok || !result.ok) throw new Error('Label ' + (pageIndex + 1) + '/' + labelPages.length + ': ' + (result.message || 'Zebra did not accept it.'));
+        }
+        btStatusEl().textContent = '🖨️ Crate ' + crateNumber + ': ' + labelPages.length + ' label' + (labelPages.length === 1 ? '' : 's') + ' sent to Zebra';
+        setTimeout(function(){ btStatusEl().textContent = '🖨️ Auto Print ready'; }, 4000);
+        return;
+      }
+      if(pickingWorkflow === 'essentials'){
+        throw new Error('HF Auto Print is required for the 3×1 Essentials printer. Open the companion app and retry.');
+      }
+      renderCratePrintSheet(data, crateNumber);
+      window.print();
+    }catch(err){
+      alert('Crate was saved, but its label was not confirmed: ' + err.message + '\nUse Reprint on this crate to try again.');
+    }
+  }
+
+  function renderCratePrintSheet(data, crateNumber){
+    var sheet = document.getElementById('cratePrintSheet');
+    if(!sheet){
+      sheet = document.createElement('div');
+      sheet.id = 'cratePrintSheet';
+      document.body.appendChild(sheet);
+    }
+    var pages = buildCrateLabelPages(data);
+    var stop = String(data.stopNameUpper || '').toUpperCase();
+    var code = String(data.identity && data.identity.monogram || stop.replace(/[^A-Z]/g, '').slice(0, 3));
+    var patternName = String(data.identity && data.identity.pattern || 'diagonal');
+    function inch(dot){ return (dot / 203).toFixed(3) + 'in'; }
+    sheet.innerHTML = pages.map(function(page){
+      var stopSize = stop.length > 24 ? 19 : stop.length > 15 ? 23 : stop.length > 10 ? 28 : 39;
+      return '<div class="crate-label-page">' +
+        '<div class="crate-label-frame"></div>' +
+        '<div class="crate-label-bar"><span>' + escapeHtml((data.routeName || 'HUMMUS FIT').toUpperCase()) + '</span><span>' + escapeHtml(code) + '</span></div>' +
+        '<div class="crate-label-pattern ' + escapeHtml(patternName) + '"></div>' +
+        '<div class="crate-label-store" style="font-size:' + inch(stopSize * 2.1) + '">' + escapeHtml(stop) + '</div>' +
+        '<div class="crate-label-crate"><small>CRATE</small><strong>' + escapeHtml(crateNumber) + '</strong></div>' +
+        '<div class="crate-label-meta"><span>ORDER ' + escapeHtml(data.orderName || '') + '</span><span>' + (data.pickedBy ? 'PICKED BY ' + escapeHtml(String(data.pickedBy).split(',')[0].trim().split(/\s+/)[0].toUpperCase()) : '') + '</span></div>' +
+        '<div class="crate-label-contents"><span>CONTENTS</span><span>' + (page.total > 1 ? 'LABEL ' + page.number + '/' + page.total : '') + '</span></div>' +
+        page.entries.map(function(entry){
+          var x = entry.column ? 416 : 30;
+          var width = page.columns === 2 ? 356 : 749;
+          return '<div class="crate-label-item" style="left:' + inch(x) + ';top:' + inch(entry.y) + ';width:' + inch(width) + ';height:' + inch(entry.height) + ';font-size:' + inch(page.font) + '">' +
+            '<b>' + escapeHtml(entry.quantity) + '</b><span>' + entry.lines.map(escapeHtml).join('<br>') + '</span></div>';
+        }).join('') +
+      '</div>';
+    }).join('');
+  }
+
+  function focusHwScanInput(){
+    if(pickingWorkflow !== 'essentials' && view === 'order' && orderDetail && !orderDetail.completedAt){
+      // preventScroll is a second line of defense on top of the fixed
+      // top:0/left:0 positioning above — belt-and-suspenders against
+      // any browser that still tries to scroll a freshly-focused
+      // element into view.
+      try{
+        hwScanInputEl.focus({ preventScroll: true });
+      } catch(e){
+        hwScanInputEl.focus();
+      }
+    }
+  }
+
+  hwScanInputEl.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      // Enter from the physical scanner is a user gesture, so wake the
+      // AudioContext now. This guarantees the later wrong-item alarm is not
+      // suppressed by Android/Chrome autoplay rules after a network roundtrip.
+      try{ scanAudioContext(); }catch(audioError){}
+      var code = hwScanInputEl.value.trim();
+      hwScanInputEl.value = '';
+      // Q900 production scans arrive through Android's scanner keyboard.
+      // Some firmware also emits the companion broadcast, so both paths
+      // feed the same short-window de-duplicator below.
+      if(code){ handleIncomingHardwareScan(code); }
+    }
+  });
+
+  // NETUM's keyboard-emulation path can occasionally beep without delivering
+  // the barcode to Chrome. HF Auto Print also receives the scanner's native
+  // broadcast and exposes it over the device-only bridge, so every decoded
+  // scan reaches this page even when Android drops the synthetic keypresses.
+  function handleIncomingHardwareScan(scannedCode){
+    var code = String(scannedCode || '').replace(/[\r\n]/g, '').trim();
+    if(!code) return;
+    var now = Date.now();
+    if(code === lastHandledScanCode && now - lastHandledScanAt < 400) return;
+    lastHandledScanCode = code;
+    lastHandledScanAt = now;
+    try{ scanAudioContext(); }catch(audioError){}
+    handleHardwareScan(code);
+  }
+
+  async function pollNativeScanner(){
+    try{
+      var path = nativeScanCursor === null ? '/scan' : '/scan?after=' + encodeURIComponent(nativeScanCursor);
+      var response = await bridgeRequest(path, {}, 1200);
+      if(response.ok){
+        nativeScannerAvailable = true;
+        var result = await response.json();
+        if(nativeScanCursor === null) nativeScanCursor = Number(result.latestId || 0);
+        if(result.scan && Number(result.scan.id) > nativeScanCursor){
+          nativeScanCursor = Number(result.scan.id);
+          handleIncomingHardwareScan(result.scan.code);
+          // Drain another queued scan immediately; the normal timer resumes
+          // once the bridge has no newer event.
+          setTimeout(pollNativeScanner, 0);
+          return;
+        }
+      }
+    }catch(e){}
+    setTimeout(pollNativeScanner, 250);
+  }
+  if(pickingWorkflow !== 'essentials') pollNativeScanner();
+
+  // iOS Safari can drop focus after alerts, taps elsewhere, or the app
+  // being backgrounded — keep pulling it back so a physical scan works
+  // at any moment without the picker having to tap anything first.
+  // IMPORTANT: never do this if the tap was on a real interactive
+  // control (the picker dropdown, buttons, text inputs) — forcibly
+  // stealing focus mid-tap is exactly what broke the "Who's picking"
+  // dropdown on iPad/iPhone, since it fought with the native picker
+  // wheel trying to open.
+  var INTERACTIVE_TAGS = ['SELECT', 'INPUT', 'TEXTAREA', 'BUTTON', 'A'];
+  document.addEventListener('click', function(e){
+    var el = e.target;
+    while(el && el !== document.body){
+      if(el.id === 'hwScanInput') return;
+      if(INTERACTIVE_TAGS.indexOf(el.tagName) !== -1) return;
+      el = el.parentElement;
+    }
+    setTimeout(focusHwScanInput, 50);
+  });
+  window.addEventListener('focus', function(){ setTimeout(focusHwScanInput, 50); });
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden) setTimeout(focusHwScanInput, 50);
+  });
+
+  function handleHardwareScan(scannedCode){
+    if(!orderDetail) return;
+    if(!requirePickerSelected()) return;
+    var matchesAnyOrderItem = orderDetail.lineItems.some(function(item){
+      return itemMatchesScan(item, scannedCode);
+    });
+    if(!matchesAnyOrderItem){
+      showWrongScanAlarm(scannedCode, 'This product is not needed for ' + orderDetail.stopName + '. Put it back before continuing.');
+      return;
+    }
+    fetch('/api/picking-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: workflowBody({ stopName: orderDetail.stopName, scannedCode: scannedCode })
+    }).then(function(r){ return r.json(); }).then(function(result){
+      if(!result.matched){
+        if(result.needsPicker){
+          alert("Select who's picking this order first.");
+        } else if(result.alreadyResolved){
+          alert('That item is already fully accounted for.');
+        } else {
+          showWrongScanAlarm(scannedCode, 'This product is not needed for the current order. Put it back before continuing.');
+        }
+        focusHwScanInput();
+        return;
+      }
+      playScanFeedback();
+      orderDetail.itemStatus = result.itemStatus;
+      orderDetail.itemScannedCount = result.itemScannedCount;
+      orderDetail.itemCrateNumber = result.itemCrateNumber;
+      orderDetail.itemCrateBreakdown = result.itemCrateBreakdown;
+      orderDetail.currentCrateNumber = result.currentCrateNumber;
+      if(pickingWorkflow === 'essentials'){
+        printEssentialsCaseLabel(result.itemIndex, result.scannedCount, result.totalQty, result.caseLabelJobId);
+      }
+      renderOrder();
+      showScanSuccess(result.itemTitle, result.scannedCount, result.totalQty);
+    }).catch(function(err){
+      alert('Could not reach the server: ' + err.message);
+      focusHwScanInput();
+    });
+  }
+
+  function renderOrder(){
+    view = 'order';
+    document.getElementById('pageTitle').textContent = orderDetail.stopName;
+    document.getElementById('backLink').style.display = 'inline-flex';
+    var main = document.getElementById('mainContent');
+
+    document.body.classList.toggle('b2b-mode', Boolean(orderDetail.isB2B));
+
+    var picked = 0, missing = 0, partial = 0, notPicked = 0;
+    orderDetail.lineItems.forEach(function(item, idx){
+      var s = orderDetail.itemStatus[idx] || 'not_picked';
+      if(s === 'picked') picked++;
+      else if(s === 'missing') missing++;
+      else if(s === 'partial') partial++;
+      else notPicked++;
+    });
+    var rowTotal = orderDetail.lineItems.length;
+    var total = orderDetail.lineItems.reduce(function(sum, item){ return sum + (Number(item.quantity) || 0); }, 0);
+    var done = 0;
+    orderDetail.lineItems.forEach(function(item, idx){
+      var quantity = Number(item.quantity) || 0;
+      var status = orderDetail.itemStatus[idx] || 'not_picked';
+      if(status === 'picked' || status === 'missing' || status === 'partial'){
+        done += quantity;
+      } else {
+        done += Math.min(quantity, Number(orderDetail.itemScannedCount && orderDetail.itemScannedCount[idx]) || 0);
+      }
+    });
+    var isLocked = Boolean(orderDetail.completedAt);
+    var isFulfilledSnapshot = Boolean(orderDetail.retainedAfterFulfillment);
+
+    var html = '';
+    if(orderDetail.isB2B){
+      html += '<div class="b2b-banner"><span class="icon">⬢</span> Out-of-State / B2B Order — different from local store picking</div>';
+    }
+
+    if(isLocked){
+      html +=
+        '<div class="completed-banner">' +
+          '✓ Finished by ' + orderDetail.completedBy + ' — ' + fmtTime(orderDetail.completedAt) +
+          (isFulfilledSnapshot
+            ? '<span>' + (orderDetail.shopifyFulfilled ? 'Shopify fulfilled' : 'Completed') + ' · kept visible for delivery &amp; receiving</span>'
+            : (orderDetail.completion && orderDetail.completion.shipment ? '' : '<span class="reopen-link" id="reopenLink">Reopen</span>')) +
+        '</div>';
+    }
+
+    if(orderDetail.completion && !orderDetail.isB2B){
+      var completion=orderDetail.completion, shipment=completion.shipment;
+      var stateLabels={queued:'Saved — waiting for Shopify',verifying:'Verifying Shopify response',fulfilled:'Shopify fulfillment verified',fulfilled_with_backorder:'Packed quantities fulfilled — backorder remains',needs_review:'Saved — logistics review needed',not_confirmed:'Shopify fulfillment not yet confirmed'};
+      var recounts=(shipment && shipment.warehouseRecounts || []).map(function(line){
+        return '<p>Warehouse recount needed for '+escapeHtml(line.item.split('::')[0])+
+          ' ('+escapeHtml(line.shortfall)+' short at picking).</p>';
+      }).join('');
+      html+='<div class="completed-banner"><div>Food picking: '+(completion.foodComplete?'saved':'in progress')+'</div><div>Essentials: '+(completion.essentialsComplete?'saved':'in progress')+'</div><div>'+escapeHtml(stateLabels[completion.shopifyStatus]||'Shopify status needs review')+'</div>'+
+        (shipment && shipment.error?'<p>'+escapeHtml(shipment.error)+'</p>':'')+
+        recounts+
+        '<p>Receiving corrections and case-to-unit conversion run after store confirmation. “Picking saved” does not mean inventory is corrected.</p>'+
+        (completion.allComplete?'<button id="retryCompletionBtn">Retry / check Shopify status</button>':'')+'</div>';
+    }
+
+    html +=
+      '<div class="order-header">' +
+        '<div>' +
+          '<div class="order-title">' + orderDetail.orderName + '</div>' +
+          '<div class="order-sub">' + orderDetail.stopName + '</div>' +
+          '<div class="order-sub" style="font-size:11px; opacity:0.7; margin-top:2px;">' + orderTimesLabel(orderDetail) + '</div>' +
+        '</div>' +
+        '<div class="order-total-progress">' +
+          '<div class="order-total-count">' + done + '/' + total + '</div>' +
+          '<div class="order-total-label">Units verified</div>' +
+        '</div>' +
+      '</div>';
+
+    // A scoped, single-order reset — only wipes THIS stop's picking
+    // progress (status, scan counts, crates, who's picking). Everything
+    // else (every other stop, van/driver assignments, the rest of the
+    // day's board) stays untouched. This exists specifically so a bad
+    // scan session doesn't force "Reset Today's Board," which wipes
+    // literally everything for every stop and every driver.
+    if(!isFulfilledSnapshot && !(orderDetail.completion && orderDetail.completion.shipment)){
+      html +=
+        '<div style="text-align:right; margin:-8px 0 14px;">' +
+          '<span class="reopen-link" id="restartOrderLink" style="cursor:pointer; text-decoration:underline; color:var(--dim); font-size:11px;">&#8635; Restart this order</span>' +
+        '</div>';
+    }
+
+    if(orderDetail.pickedBy){
+      var initials = orderDetail.pickedBy.split(/[\s,]+/).filter(Boolean).slice(0,2).map(function(w){ return w.charAt(0).toUpperCase(); }).join('');
+      var avatarHtml = orderDetail.pickedByPhoto
+        ? '<img class="picker-avatar" src="' + orderDetail.pickedByPhoto + '" alt="">'
+        : '<div class="picker-avatar picker-avatar-fallback">' + initials + '</div>';
+      html +=
+        '<div class="picker-badge-row">' +
+          '<div class="picker-badge">' +
+            avatarHtml +
+            '<div class="picker-badge-text">' +
+              '<div class="picker-badge-label">' + (isLocked ? 'Picked by' : 'Currently picking') + '</div>' +
+              '<div class="picker-badge-name">' + orderDetail.pickedBy + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    if(!isLocked){
+      html += '<div class="scanner-ready-hint"><span class="dot"></span>' + (pickingWorkflow === 'essentials'
+        ? 'Case labels ready — tap + Label One Case for each physical case'
+        : 'Bluetooth scanner ready — scan any item, no tap needed') + '</div>';
+      html +=
+        '<div class="picker-row">' +
+          '<div class="picker-label">Who\'s picking this order</div>' +
+          '<select class="picker-select" id="pickerSelect">' +
+            '<option value="">— Select your name —</option>' +
+            (pickerRoster || orderDetail.pickers || []).map(function(p){
+              return '<option value="' + escapeHtml(p) + '"' + (p === orderDetail.pickedBy ? ' selected' : '') + '>' + escapeHtml(p) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>';
+    }
+
+    var displayIndices = orderDetail.displayIndices || orderDetail.lineItems.map(function(_, idx){ return idx; });
+    displayIndices.forEach(function(idx){
+      var item = orderDetail.lineItems[idx];
+      var status = orderDetail.itemStatus[idx] || 'not_picked';
+      var pickedQty = (orderDetail.itemPickedQty && orderDetail.itemPickedQty[idx] !== undefined) ? orderDetail.itemPickedQty[idx] : null;
+      var scannedSoFar = (orderDetail.itemScannedCount && orderDetail.itemScannedCount[idx] !== undefined) ? orderDetail.itemScannedCount[idx] : 0;
+      var icon = status === 'picked' ? '✓' : (status === 'missing' ? '✕' : (status === 'partial' ? '½' : ''));
+      var label;
+      if(status === 'picked'){ label = 'Picked'; }
+      else if(status === 'missing'){ label = pickingWorkflow==='essentials' && orderDetail.caseBackorders && orderDetail.caseBackorders[idx] ? 'Backordered — no cases ship' : 'Missing'; }
+      else if(status === 'partial'){ label = 'Short — ' + pickedQty + ' of ' + item.quantity + ' picked' + (pickingWorkflow==='essentials'?' · remaining cases backordered':''); }
+      else if(scannedSoFar > 0){ label = (pickingWorkflow === 'essentials' ? 'Cases labeled ' : 'Scanned ') + scannedSoFar + ' of ' + item.quantity + (pickingWorkflow === 'essentials' ? '' : ' — keep scanning'); }
+      else { label = pickingWorkflow === 'essentials' ? 'Tap below for each physical case' : 'Tap when picked'; }
+      var isScanInProgress = status === 'not_picked' && scannedSoFar > 0;
+      var qtyDisplay = (status === 'partial' && pickedQty !== null) ? (pickedQty + '/' + item.quantity)
+        : (isScanInProgress ? (scannedSoFar + '/' + item.quantity) : item.quantity);
+      html +=
+        '<div class="item-card ' + status + (isScanInProgress ? ' scan-progress' : '') + '" data-idx="' + idx + '" style="' + (isLocked ? 'opacity:0.7;' : '') + '">' +
+          '<div class="item-qty">' + qtyDisplay + '</div>' +
+          (item.imageUrl
+            ? '<img class="item-thumb" src="' + item.imageUrl + '" alt="" loading="lazy">'
+            : '<div class="item-thumb-placeholder">—</div>') +
+          '<div class="item-info">' +
+            '<div class="item-title">' + item.title + '</div>' +
+            '<div class="item-status-label">' + label + '</div>' +
+            (isLocked ? '' : (pickingWorkflow === 'essentials'
+              ? '<button class="case-add-btn" data-case-idx="' + idx + '"' + (status === 'picked' || status==='missing' || status==='partial' ? ' disabled' : '') + '>+ Label One Case</button>'+
+                (scannedSoFar<item.quantity && !orderDetail.isB2B?'<button data-backorder-idx="'+idx+'">'+(orderDetail.caseBackorders && orderDetail.caseBackorders[idx]?'Cancel backorder decision':'Leave '+(item.quantity-scannedSoFar)+' case(s) on backorder')+'</button>':'')
+              : '<div class="partial-link" data-partial-idx="' + idx + '">Only had some? Enter partial quantity</div>')) +
+          '</div>' +
+          (isLocked || pickingWorkflow === 'essentials' ? '' : '<div class="scan-btn" data-scan-idx="' + idx + '" title="Scan barcode">▤</div>') +
+          (pickingWorkflow === 'essentials' ? '' : '<div class="tap-btn" data-idx="' + idx + '">' + icon + '</div>') +
+        '</div>';
+      if(status === 'missing' || status === 'partial'){
+        html +=
+          '<div class="missing-note-row">' +
+            '<input type="text" placeholder="Why is it short? (optional)" data-note-idx="' + idx + '" value="' +
+            (orderDetail.itemNotes[idx] || '').replace(/"/g,'&quot;') + '" ' + (isLocked ? 'disabled' : '') + '>' +
+          '</div>';
+      }
+    });
+
+    var hasMissing = (missing + partial) > 0;
+    var canFinish = !isLocked && notPicked === 0 && rowTotal > 0;
+
+    if(!isLocked){
+      if(pickingWorkflow !== 'essentials'){
+      var itemsInCurrentCrate = orderDetail.lineItems.filter(function(item, idx){
+        return orderDetail.itemCrateNumber && orderDetail.itemCrateNumber[idx] === orderDetail.currentCrateNumber;
+      }).length;
+      html +=
+        '<div class="crate-row">' +
+          '<div class="crate-info">Currently packing: <strong>Crate ' + orderDetail.currentCrateNumber + '</strong> (' + itemsInCurrentCrate + ' item' + (itemsInCurrentCrate === 1 ? '' : 's') + ') — use the floating button, bottom right, to close it out from anywhere on the page</div>' +
+        '</div>';
+      if((orderDetail.closedCrates || []).length > 0){
+        html += '<div class="closed-crates-note">Closed: ' +
+          orderDetail.closedCrates.slice().sort(function(a, b){ return a - b; }).map(function(c){
+            return '<span class="crate-reprint-link" data-crate="' + c + '">Crate ' + c + '</span>' +
+              ' <span class="crate-edit-link" data-edit-crate="' + c + '">Edit</span>';
+          }).join(', ') +
+          ' <span class="crate-reprint-hint">(tap the crate number to reprint its label, tap Edit to add/remove items in it)</span></div>';
+      }
+      }
+
+      html += '<button class="finish-btn" id="finishBtn"' + (canFinish ? '' : ' disabled') + '>' + (pickingWorkflow === 'essentials' ? 'Finish Essentials' : 'Finish Order') + '</button>';
+      if(!canFinish){
+        html += '<div class="finish-hint">' +
+          (notPicked > 0 ? notPicked + ' item(s) still need to be marked before you can finish' : 'Select your name to finish') +
+        '</div>';
+      }
+    }
+
+    if(pickingWorkflow !== 'essentials'){
+      html +=
+        '<div class="bottom-bar">' +
+          '<a class="big-btn' + (hasMissing ? ' danger' : ' disabled') + '" ' +
+            (hasMissing ? 'href="/api/missing-items-pdf/' + encodeURIComponent(orderDetail.stopName) + '" target="_blank"' : '') +
+            '>Missing Report</a>' +
+          '<a class="big-btn primary" href="/api/packing-slip/' + encodeURIComponent(orderDetail.stopName) + '" target="_blank">Packing Slip PDF</a>' +
+        '</div>';
+    }
+
+    main.innerHTML = html;
+
+    if(isLocked){
+      var reopenEl = document.getElementById('reopenLink');
+      if(reopenEl){
+        reopenEl.addEventListener('click', function(){
+          if(confirm('Reopen this order for editing?')){
+            fetch('/api/picking-reopen', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: workflowBody({ stopName: orderDetail.stopName })
+            }).then(function(r){ return r.json(); }).then(function(){
+              orderDetail.completedAt = null;
+              orderDetail.completedBy = null;
+              renderOrder();
+            });
+          }
+        });
+      }
+    }
+
+    var restartEl = document.getElementById('restartOrderLink');
+    if(restartEl){
+      restartEl.addEventListener('click', function(){
+        var warning = 'Restart picking for ' + orderDetail.stopName + '?\n\n' +
+          'This clears every item\'s status, all scan progress, and all crates for THIS order only — everything else on the board (every other stop, van/driver assignments) is untouched.\n\n' +
+          'This cannot be undone.';
+        if(!confirm(warning)) return;
+        fetch('/api/picking-reset-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: workflowBody({ stopName: orderDetail.stopName })
+        }).then(function(r){ return r.json().then(function(data){ return { ok: r.ok, data: data }; }); })
+          .then(function(result){
+            if(!result.ok || result.data.error){
+              alert(result.data.error || 'Could not restart this order.');
+              return;
+            }
+            openOrder(orderDetail.stopName);
+          })
+          .catch(function(err){
+            alert('Could not reach the server: ' + err.message);
+          });
+      });
+    }
+
+    var pickerEl = document.getElementById('pickerSelect');
+    if(pickerEl){
+      pickerEl.addEventListener('change', function(){
+        orderDetail.pickedBy = pickerEl.value;
+        fetch('/api/picking-set-picker', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: workflowBody({ stopName: orderDetail.stopName, picker: pickerEl.value })
+        }).then(function(r){ return r.json(); }).then(function(data){
+          orderDetail.pickedByPhoto = data.pickedByPhoto || null;
+          renderOrder();
+        });
+      });
+    }
+
+    var finishEl = document.getElementById('finishBtn');
+    if(finishEl){
+      finishEl.addEventListener('click', function(){
+        showFinishConfirmation(picked, missing, partial, rowTotal);
+      });
+    }
+
+    var retryCompletion=document.getElementById('retryCompletionBtn');
+    if(retryCompletion) retryCompletion.addEventListener('click',function(){
+      retryCompletion.disabled=true;retryCompletion.textContent='Checking saved shipment…';
+      var endpoint=orderDetail.completion.shipment?'/api/picking-retry-completion':'/api/picking-finish';
+      fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:workflowBody({stopName:orderDetail.stopName})})
+        .then(function(r){return r.json().then(function(d){if(!r.ok||d.error) throw Error(d.error||'Status check failed');return d;});})
+        .then(function(){openOrder(orderDetail.stopName);})
+        .catch(function(e){alert(e.message+' Saved progress was not cleared.');openOrder(orderDetail.stopName);});
+    });
+    document.querySelectorAll('[data-backorder-idx]').forEach(function(button){
+      button.addEventListener('click',function(){
+        if(!requirePickerSelected()) return;
+        var idx=Number(button.dataset.backorderIdx),item=orderDetail.lineItems[idx],scanned=Number(orderDetail.itemScannedCount[idx]||0);
+        var cancel=Boolean(orderDetail.caseBackorders && orderDetail.caseBackorders[idx]);
+        if(!confirm(cancel?'Cancel this backorder decision and resume scanning? Scanned counts stay saved.':item.title+'\n'+scanned+' case(s) scanned; '+(item.quantity-scanned)+' remain on backorder.\nConfirm these cases are missing and must NOT ship or receive inventory credit?')) return;
+        button.disabled=true;
+        fetch('/api/picking-case-backorder',{method:'POST',headers:{'Content-Type':'application/json'},body:workflowBody({stopName:orderDetail.stopName,itemIndex:idx,itemKey:item.title+'::'+(item.sku||''),scanned:scanned,confirmBackorder:!cancel,cancel:cancel})})
+          .then(function(r){return r.json().then(function(d){if(!r.ok||d.error) throw Error(d.error||'Could not save backorder');});})
+          .then(function(){openOrder(orderDetail.stopName);})
+          .catch(function(e){alert(e.message);openOrder(orderDetail.stopName);});
+      });
+    });
+
+    // Reprints use the same print path as newly closed crates.
+    document.querySelectorAll('.crate-reprint-link').forEach(function(el){
+      el.addEventListener('click', function(){
+        printCrateLabel(orderDetail.stopName, el.dataset.crate);
+      });
+    });
+
+    // Reopen a closed crate so its items can be edited — adds/removes/
+    // quantity changes on any item then land in THIS crate, because
+    // every pick/scan action already writes to whichever crate number
+    // the server considers "current." Closing it again (New Crate)
+    // reprints its label with whatever changed.
+    document.querySelectorAll('.crate-edit-link').forEach(function(el){
+      el.addEventListener('click', function(){
+        var crateNumber = el.dataset.editCrate;
+        el.textContent = 'Reopening…';
+        fetch('/api/picking-reopen-crate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: workflowBody({ stopName: orderDetail.stopName, crateNumber: crateNumber })
+        }).then(function(r){ return r.json().then(function(data){ return { ok: r.ok, data: data }; }); })
+          .then(function(result){
+            if(!result.ok || result.data.error){
+              alert(result.data.error || 'Could not reopen this crate.');
+              renderOrder();
+              return;
+            }
+            orderDetail.closedCrates = result.data.closedCrates;
+            orderDetail.currentCrateNumber = result.data.currentCrateNumber;
+            renderOrder();
+          })
+          .catch(function(err){
+            alert('Could not reach the server: ' + err.message);
+            renderOrder();
+          });
+      });
+    });
+
+    document.querySelectorAll('[data-scan-idx]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        openScanner(parseInt(btn.dataset.scanIdx, 10));
+      });
+    });
+
+    document.querySelectorAll('[data-case-idx]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        if(!requirePickerSelected()) return;
+        var itemIndex = parseInt(btn.dataset.caseIdx, 10);
+        btn.disabled = true;
+        btn.textContent = 'Labeling…';
+        fetch('/api/picking-case', {
+          method:'POST',
+          headers:{ 'Content-Type':'application/json' },
+          body:workflowBody({ stopName:orderDetail.stopName, itemIndex:itemIndex })
+        }).then(function(r){
+          return r.json().then(function(data){ return { ok:r.ok, data:data }; });
+        }).then(function(result){
+          if(!result.ok || result.data.error) throw new Error(result.data.error || 'Could not add this case.');
+          orderDetail.itemStatus = result.data.itemStatus;
+          orderDetail.itemScannedCount = result.data.itemScannedCount;
+          orderDetail.itemCrateNumber = {};
+          orderDetail.itemCrateBreakdown = {};
+          playScanFeedback();
+          printEssentialsCaseLabel(
+            result.data.itemIndex,
+            result.data.scannedCount,
+            result.data.totalQty,
+            result.data.caseLabelJobId
+          );
+          showScanSuccess(result.data.itemTitle, result.data.scannedCount, result.data.totalQty);
+          renderOrder();
+        }).catch(function(error){
+          alert(error.message);
+          renderOrder();
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-partial-idx]').forEach(function(el){
+      el.addEventListener('click', function(){
+        if(!requirePickerSelected()) return;
+        var idx = parseInt(el.dataset.partialIdx, 10);
+        var item = orderDetail.lineItems[idx];
+        var scannedSoFar = (orderDetail.itemScannedCount && orderDetail.itemScannedCount[idx] !== undefined) ? orderDetail.itemScannedCount[idx] : 0;
+        var currentQty;
+        if(orderDetail.itemPickedQty && orderDetail.itemPickedQty[idx] !== undefined){
+          currentQty = orderDetail.itemPickedQty[idx];
+        } else if(scannedSoFar > 0){
+          // The scanner already counted real progress — use that instead
+          // of making the picker recount by hand.
+          currentQty = scannedSoFar;
+        } else {
+          currentQty = item.quantity;
+        }
+        var entered = prompt('How many of "' + item.title + '" do you actually have? (Ordered: ' + item.quantity + ')', currentQty);
+        if(entered === null) return; // cancelled
+        var qty = parseInt(entered, 10);
+        if(isNaN(qty) || qty < 0 || qty > item.quantity){
+          alert('Enter a number between 0 and ' + item.quantity + '.');
+          return;
+        }
+        var newStatus = qty === item.quantity ? 'picked' : (qty === 0 ? 'missing' : 'partial');
+        orderDetail.itemStatus[idx] = newStatus;
+        orderDetail.itemPickedQty = orderDetail.itemPickedQty || {};
+        if(newStatus === 'partial'){
+          orderDetail.itemPickedQty[idx] = qty;
+        } else {
+          delete orderDetail.itemPickedQty[idx];
+        }
+        orderDetail.itemCrateNumber = orderDetail.itemCrateNumber || {};
+        orderDetail.itemCrateBreakdown = orderDetail.itemCrateBreakdown || {};
+        if(pickingWorkflow !== 'essentials' && (newStatus === 'picked' || newStatus === 'partial')){
+          orderDetail.itemCrateNumber[idx] = orderDetail.currentCrateNumber;
+          // A manual entry is one instant action — always fully replaces
+          // any prior per-crate breakdown for this item, never split.
+          var breakdownEntry = {};
+          breakdownEntry[orderDetail.currentCrateNumber] = newStatus === 'partial' ? qty : item.quantity;
+          orderDetail.itemCrateBreakdown[idx] = breakdownEntry;
+        } else {
+          delete orderDetail.itemCrateNumber[idx];
+          delete orderDetail.itemCrateBreakdown[idx];
+        }
+        renderOrder();
+        fetch('/api/picking-item', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: workflowBody({
+            stopName: orderDetail.stopName,
+            itemIndex: idx,
+            status: newStatus,
+            pickedQty: newStatus === 'partial' ? qty : undefined
+          })
+        });
+      });
+    });
+
+    document.querySelectorAll('.tap-btn').forEach(function(el){
+      if(isLocked) return;
+      el.addEventListener('click', function(){
+        var idx = this.dataset.idx;
+        if(idx === undefined) return;
+        if(!requirePickerSelected()) return;
+        var current = orderDetail.itemStatus[idx] || 'not_picked';
+        var next = nextItemStatus(current);
+        orderDetail.itemStatus[idx] = next;
+        orderDetail.itemCrateNumber = orderDetail.itemCrateNumber || {};
+        orderDetail.itemCrateBreakdown = orderDetail.itemCrateBreakdown || {};
+        if(pickingWorkflow !== 'essentials' && (next === 'picked' || next === 'partial')){
+          orderDetail.itemCrateNumber[idx] = orderDetail.currentCrateNumber;
+          // Cycling straight to "picked" via tap (not partial) always
+          // means the full ordered quantity — one instant action, one
+          // crate, never split.
+          var tapItem = orderDetail.lineItems[idx];
+          var tapQty = next === 'partial'
+            ? ((orderDetail.itemPickedQty && orderDetail.itemPickedQty[idx] !== undefined) ? orderDetail.itemPickedQty[idx] : 0)
+            : (tapItem ? tapItem.quantity : 0);
+          var tapBreakdownEntry = {};
+          tapBreakdownEntry[orderDetail.currentCrateNumber] = tapQty;
+          orderDetail.itemCrateBreakdown[idx] = tapBreakdownEntry;
+        } else {
+          delete orderDetail.itemCrateNumber[idx];
+          delete orderDetail.itemCrateBreakdown[idx];
+        }
+        renderOrder();
+        fetch('/api/picking-item', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: workflowBody({ stopName: orderDetail.stopName, itemIndex: idx, status: next })
+        });
+      });
+    });
+
+    document.querySelectorAll('[data-note-idx]').forEach(function(inp){
+      var debounce;
+      inp.addEventListener('input', function(){
+        clearTimeout(debounce);
+        var idx = this.dataset.noteIdx;
+        var val = this.value;
+        orderDetail.itemNotes[idx] = val;
+        debounce = setTimeout(function(){
+          fetch('/api/picking-item', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: workflowBody({ stopName: orderDetail.stopName, itemIndex: idx, status: orderDetail.itemStatus[idx], note: val })
+          });
+        }, 500);
+      });
+    });
+
+    focusHwScanInput();
+    updateCrateFab();
+  }
+
+  // This is the deep-link entry point from the dashboard's order pill
+  // (/picking?stop=...), so a failure here can't just silently do
+  // nothing — that leaves whoever tapped the pill staring at a blank
+  // "Loading…" screen with zero explanation, looking exactly like the
+  // tap itself didn't register. Show what actually went wrong and give
+  // them a real way back to the full list either way.
+  function openOrderFailed(message){
+    document.getElementById('backLink').style.display = 'inline-flex';
+    document.getElementById('mainContent').innerHTML =
+      '<div class="empty-state">' + escapeHtml(message) +
+      '<br><br><span class="reopen-link" id="backToListLink" style="cursor:pointer; text-decoration:underline;">&larr; Back to full list</span></div>';
+    var backBtn = document.getElementById('backToListLink');
+    if(backBtn){ backBtn.addEventListener('click', loadList); }
+  }
+
+  function openOrder(stopName){
+    fetch('/api/picking-order/' + encodeURIComponent(stopName) + workflowQuery())
+      .then(function(r){ return r.json().then(function(data){ return { ok: r.ok, data: data }; }); })
+      .then(function(result){
+        if(!result.ok || result.data.error){
+          openOrderFailed(result.data.error || 'Could not open this order.');
+          return;
+        }
+        orderDetail = result.data;
+        renderOrder();
+        window.scrollTo(0,0);
+      })
+      .catch(function(err){
+        openOrderFailed('Could not reach the server: ' + err.message);
+      });
+  }
+
+  document.getElementById('backLink').addEventListener('click', function(e){
+    e.preventDefault();
+    loadList();
+  });
+
+  function loadList(){
+    fetch('/api/picking-list' + workflowQuery())
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        pickingList = data.stops || [];
+        renderList();
+      })
+      .catch(function(){
+        document.getElementById('mainContent').innerHTML =
+          '<div class="empty-state">Couldn\'t load the pick list.</div>';
+      });
+  }
+
+  function poll(){
+    refreshPickerRoster();
+    var activeEl = document.activeElement;
+    var isTyping = activeEl && activeEl.tagName === 'INPUT';
+    if(isTyping) return;
+    if(view === 'list'){
+      loadList();
+    }
+  }
+
+  // Zebra setup and calibration are available from the persistent print
+  // status control. The calibration job uses the same path as live crates.
+  btStatusEl().addEventListener('click', function(){
+    var isEssentials = pickingWorkflow === 'essentials';
+    var setupTitle = isEssentials ? 'Zebra ZD620 3×1 setup' : 'Zebra 4×3 setup';
+    var setupModel = isEssentials ? 'Warehouse: Zebra ZD620, 203 dpi' : 'Orders: Zebra ZD421/ZD621, 203 dpi';
+    var setupMedia = isEssentials ? '3-inch-wide × 1-inch-long gap labels' : '4-inch-wide × 3-inch-long gap labels';
+    var html =
+      '<div class="modal-overlay" id="printerSetupOverlay">' +
+        '<div class="modal-box print-modal-box">' +
+          '<div class="modal-title">' + setupTitle + '</div>' +
+          '<div style="padding:0 20px 18px;line-height:1.55;color:var(--dim);font-size:13px;">' +
+            '<b style="display:block;color:var(--ink);margin-bottom:8px;">' + setupModel + '</b>' +
+            '<div>1. Load ' + setupMedia + '.</div>' +
+            '<div>2. Recommended: connect the printer and picking device to the same Wi-Fi network. Use Bluetooth Classic as a fallback.</div>' +
+            '<div>3. NETUM: open HF Auto Print and save both Zebra IP addresses.</div>' +
+            '<div>4. Windows/Mac: add it as a network printer using its IP address and the Zebra driver.</div>' +
+            '<div>5. Run SmartCal: hold Pause + Cancel for two seconds.</div>' +
+            '<div>6. Keep Rotation 0° and Fit To Page off.</div>' +
+            '<div>7. The test prints automatically on a configured NETUM.</div>' +
+          '</div>' +
+          '<div class="modal-actions">' +
+            '<div class="modal-btn" id="printerSetupCloseBtn">Close</div>' +
+            '<div class="modal-btn confirm" id="printerSetupTestBtn">Test ' + (isEssentials ? '3×1' : '4×3') + ' Label</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.getElementById('modalContainer').innerHTML = html;
+    document.getElementById('printerSetupCloseBtn').addEventListener('click', function(){
+      document.getElementById('modalContainer').innerHTML = '';
+    });
+    document.getElementById('printerSetupTestBtn').addEventListener('click', async function(){
+      document.getElementById('modalContainer').innerHTML = '';
+      var data = {
+        routeName:'HF LOGISTICS · ZEBRA TEST', stopNameUpper:'TEST STORE',
+        orderName:isEssentials ? '3X1-CALIBRATION' : '4X3-CALIBRATION', pickedBy:'Warehouse',
+        crateItems:[
+          { quantity:12, title:'Chicken Bowl' }, { quantity:8, title:'Steak Bowl' },
+          { quantity:6, title:'Falafel Bowl' }, { quantity:4, title:'Hummus Cups' }
+        ]
+      };
+      if(await autoPrintAvailable()){
+        try{
+          var sent = await bridgeRequest('/print', {
+            method:'POST', headers:{ 'Content-Type':'application/json', 'X-HF-Print':'1' },
+            body:JSON.stringify({
+              printer:isEssentials ? 'essentials' : 'orders',
+              jobId:'test/' + Date.now(),
+              zpl:isEssentials ? createEssentialsLabelZpl(data, 1) : createCrateLabelZpl(data, 1)
+            })
+          }, 8000);
+          var result = await sent.json();
+          if(!sent.ok || !result.ok) throw new Error(result.message || 'Printer rejected the test.');
+          btStatusEl().textContent = '🖨️ Test sent to Zebra';
+        }catch(err){ alert('Test label failed: ' + err.message); }
+      }else{
+        if(isEssentials) alert('Open HF Auto Print on this NETUM and retry the ZD620 test.');
+        else { renderCratePrintSheet(data, 1); window.print(); }
+      }
+    });
+  });
+
+  autoPrintAvailable();
+  refreshPickerRoster();
+
+  // Support deep-linking straight into a specific order, e.g.
+  // /picking?stop=Lindenhurst — used by the "order number" link on the
+  // main Route Board so dispatch/drivers land right on that order
+  // instead of having to find it in the list themselves.
+  var deepLinkStop = urlParams.get('stop');
+  if(deepLinkStop){
+    openOrder(deepLinkStop);
+  } else {
+    loadList();
+  }
+  setInterval(poll, 15000);
+})();
+</script>
+
+</body>
+</html>
