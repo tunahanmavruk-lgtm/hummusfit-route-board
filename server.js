@@ -5,6 +5,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const PDFDocument = require("pdfkit");
 const QRCode = require("qrcode");
+const { mealDisplayIndices } = require('./picking-display-order');
 const { renderCrateLabelPdf } = require("./crate-label.js");
 const { loadLocationIndex, findLocation } = require("./walkin-locations.js");
 const { buildEssentialsShadow, essentialsTypeFor } = require("./essentials-shadow.js");
@@ -1815,6 +1816,7 @@ async function refreshOrdersCache() {
                       barcode
                       image { url }
                       product {
+                        productType
                         tags
                         collections(first: 10) { nodes { title handle } }
                         featuredImage { url }
@@ -1891,6 +1893,7 @@ async function refreshOrdersCache() {
             sku: node.sku,
             scanCode: (node.variant?.barcode || node.sku || "").trim(),
             scanCodes: barcodeCodesForProduct(title, node.variant?.barcode, node.sku),
+            productType: node.variant?.product?.productType || null,
             productTags: [...(node.variant?.product?.tags || [])],
             productCollections: (node.variant?.product?.collections?.nodes || []).map((collection) => ({
               title: collection.title,
@@ -2830,6 +2833,9 @@ app.get("/api/picking-order/:stopName", async (req, res) => {
       orderCount: order.orderCount || 1,
       orders: order.orders || [{ name: order.orderName, createdAt: order.createdAt }],
       lineItems: order.lineItems,
+      displayIndices: !order.isB2B && workflow !== "essentials"
+        ? mealDisplayIndices(order.lineItems, await loadLocationIndex())
+        : undefined,
       // Converted from the server's internal stable-item-key storage
       // back to the index-keyed shape the frontend has always expected
       // — the wire contract stays exactly the same, only the internal
