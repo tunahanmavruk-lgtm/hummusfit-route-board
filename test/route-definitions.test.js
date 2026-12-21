@@ -31,11 +31,11 @@ test("crate labels identify out-of-state routes", () => {
   assert.match(server, /routeName: "Out of State"/);
 });
 
-test("Route #4 delivers Lake Grove after Selden and Miller Place with no van swap", () => {
+test("Route #4 starts at Crunch Fitness and keeps the other stops in order", () => {
   const r4 = server.match(/id: "r4",[\s\S]*?\n  \},/)[0];
   assert.match(r4, /responsibleDriver: "Berke or Hazar"/);
   assert.match(r4, /fixedStopOrder: true/);
-  assert.match(r4, /name: "Selden"[\s\S]*?name: "Miller Place"[\s\S]*?name: "Lake Grove"/);
+  assert.match(r4, /name: "Crunch Fitness"[^\n]*3174 Middle Country Rd[\s\S]*?name: "Selden"[\s\S]*?name: "Miller Place"[\s\S]*?name: "Lake Grove"[^\n]*2810 Middle Country Rd/);
   assert.match(r4, /id: "r5-lake-grove-v2"[^\n]*Drop off Lake Grove's order/);
   assert.doesNotMatch(r4, /isServiceStop|swap/i);
   assert.match(server, /planRouteWithGoogle\(route, !route\.fixedStopOrder\)/);
@@ -112,4 +112,20 @@ test("uses current Bouncie names and identifiers as the ten-vehicle fleet source
   assert.match(outOfStateBoard, /\/api\/driver-track\//);
   assert.match(localBoard, /\/api\/driver-track\//);
   assert.match(server, /fleetVehicleIds: VAN_TO_BOUNCIE_IMEI/);
+});
+
+
+test("Crunch orders require a store identity at the gym's exact address", () => {
+  const vm = require("node:vm");
+  const matcher = vm.runInNewContext(
+    server.match(/function isCrunchFitnessStoreOrder\([\s\S]*?\n\}/)[0] + ";isCrunchFitnessStoreOrder",
+    { normalizeOrderTags: require("../order-lifecycle").normalizeOrderTags },
+  );
+  const shippingAddress = {address1: "3174 middle country road", city: "lake grove", company: "crunch lake grove", provinceCode: "NY", zip: "11755"};
+  assert.equal(matcher({shippingAddress, customer: {tags: ["wholesale"]}}), true);
+  assert.equal(matcher({shippingAddress: {...shippingAddress, company: ""}, tags: ["Crunch Fitness"]}), true);
+  assert.equal(matcher({shippingAddress: {...shippingAddress, address1: "2810 Middle Country Rd"}, tags: ["Crunch Fitness"]}), false);
+  assert.equal(matcher({shippingAddress: {...shippingAddress, company: ""}, tags: ["wholesale"]}), false);
+  assert.equal(matcher({shippingAddress: {...shippingAddress, city: "Selden"}}), false);
+  assert.equal(matcher({tags: ["Crunch Fitness"]}), false);
 });
