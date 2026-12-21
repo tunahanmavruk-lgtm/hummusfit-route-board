@@ -31,20 +31,25 @@ test("crate labels identify out-of-state routes", () => {
   assert.match(server, /routeName: "Out of State"/);
 });
 
-test("keeps Route #4's Lake Grove visit as a van-swap checkpoint only", () => {
-  assert.match(server, /responsibleDriver: "Berke or Hazar"/);
-  assert.match(server, /name: "Lake Grove — Van Swap"[^\n]*isServiceStop: true/);
-  assert.match(server, /route\.stops\.filter\(\(s\) => !s\.isServiceStop\)/);
-  assert.match(board, /stop-instruction/);
-  assert.match(board, /stop\.instruction/);
+test("Route #4 delivers Lake Grove after Selden and Miller Place with no van swap", () => {
+  const r4 = server.match(/id: "r4",[\s\S]*?\n  \},/)[0];
+  assert.match(r4, /responsibleDriver: "Berke or Hazar"/);
+  assert.match(r4, /fixedStopOrder: true/);
+  assert.match(r4, /name: "Selden"[\s\S]*?name: "Miller Place"[\s\S]*?name: "Lake Grove"/);
+  assert.match(r4, /id: "r5-lake-grove-v2"[^\n]*Drop off Lake Grove's order/);
+  assert.doesNotMatch(r4, /isServiceStop|swap/i);
+  assert.match(server, /planRouteWithGoogle\(route, !route\.fixedStopOrder\)/);
 });
 
-test("assigns Route #5 to Richie and separates Lake Grove delivery and pickup duties", () => {
-  assert.match(server, /name: "Route #5"[\s\S]*?responsibleDriver: "Richie"[\s\S]*?defaultDriver: "Chavez, Richy C"/);
-  assert.match(server, /name: "Ronkonkoma"[^\n]*instruction: "Product drop-off\."/);
-  assert.match(server, /name: "Lake Grove"[^\n]*Drop off Lake Grove's order and empty crates\. Pick up chicken, ingredients, and bus containers for Holbrook\./);
-  assert.match(server, /name: "Holbrook"[^\n]*Drop off the chicken, ingredients, and bus containers picked up at Lake Grove\./);
-  assert.match(board, /Permanent responsibility/);
+test("Route #5 preserves Richie, empty-crate handling and the Holbrook pickup", () => {
+  const r5 = server.match(/id: "r5",[\s\S]*?\n  \},/)[0];
+  assert.match(r5, /responsibleDriver: "Richie"[\s\S]*?defaultDriver: "Chavez, Richy C"/);
+  assert.match(r5, /name: "Ronkonkoma"[^\n]*instruction: "Product drop-off\."/);
+  assert.match(r5, /name: "Lake Grove — Service"[^\n]*Drop off empty crates\. Pick up chicken, ingredients, and bus containers for Holbrook\.[^\n]*isServiceStop: true/);
+  assert.match(r5, /name: "Holbrook"[^\n]*Drop off the chicken, ingredients, and bus containers picked up at Lake Grove\./);
+  assert.doesNotMatch(r5, /name: "Lake Grove",/);
+  assert.match(server, /route\.stops\.filter\(\(s\) => !s\.isServiceStop\)/);
+  assert.match(board, /stop-instruction/);
 });
 
 test("invalidates cached navigation when a permanent route changes", () => {
