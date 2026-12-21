@@ -461,6 +461,7 @@ const B2B_ROUTES = [
     stops: [
       { id: "b2b-mon-v1-1", name: "Harrison", address: "229 Harrison Ave, Harrison, NY 10528" },
       { id: "b2b-mon-v1-2", name: "Brookfield", address: "540 Federal Rd Unit 2B, Brookfield, CT 06804" },
+      { id: "b2b-mon-v1-poughkeepsie", name: "Poughkeepsie", address: "540 Federal Rd Unit 2B, Brookfield, CT 06804", exactStoreOrderOnly: true },
       // Fishkill isn't a separate physical drop — same owner as
       // Brookfield, dropped at the same address, and relayed onward by
       // the Brookfield owner himself. Same address on purpose (no real
@@ -541,6 +542,7 @@ const B2B_ROUTES = [
     stops: [
       { id: "b2b-thu-v1-1", name: "Harrison", address: "229 Harrison Ave, Harrison, NY 10528" },
       { id: "b2b-thu-v1-2", name: "Brookfield", address: "540 Federal Rd Unit 2B, Brookfield, CT 06804" },
+      { id: "b2b-thu-v1-poughkeepsie", name: "Poughkeepsie", address: "540 Federal Rd Unit 2B, Brookfield, CT 06804", exactStoreOrderOnly: true },
       { id: "b2b-thu-v1-2b", name: "Fishkill", address: "540 Federal Rd Unit 2B, Brookfield, CT 06804" },
       { id: "b2b-thu-v1-3", name: "Carmel", address: "51 Gleneida Ave, Carmel Hamlet, NY 10512" },
       { id: "b2b-thu-v1-4", name: "Yorktown", address: "1420 E Main St, Shrub Oak, NY 10588" },
@@ -1954,6 +1956,7 @@ async function refreshOrdersCache() {
 const B2B_ZIP_TO_STOP = new Map();
 B2B_ROUTES.forEach((route) => {
   route.stops.forEach((s) => {
+    if (s.exactStoreOrderOnly) return; // Never send other orders in this ZIP to the store.
     const zipMatch = (s.address || "").match(/\b(\d{5})\b(?!.*\d{5})/);
     if (zipMatch) {
       if (!B2B_ZIP_TO_STOP.has(zipMatch[1])) B2B_ZIP_TO_STOP.set(zipMatch[1], new Set());
@@ -1961,6 +1964,27 @@ B2B_ROUTES.forEach((route) => {
     }
   });
 });
+
+// Keep the store's Shopify order identity separate from the van's shared
+// Brookfield handoff. Never assign other Brookfield/Fishkill orders here.
+function isPoughkeepsieStoreOrder(order, customerTags) {
+  if (!customerTags.includes("hummus fit poughkeepsie")) return false;
+  const address = order.shippingAddress;
+  const normalize = (value) => String(value || "").toLowerCase().replace(/[.,#]/g, " ").replace(/\s+/g, " ").trim();
+  const street = normalize(address?.address1);
+  const suite = normalize(address?.address2);
+  const city = normalize(address?.city);
+  const zip = String(address?.zip || "").trim();
+  return (
+    address?.provinceCode === "NY" && city === "poughkeepsie" && /^12601(?:-\d{4})?$/.test(zip)
+    && /^2521 south (rd|road)( (?:(?:suite|ste|unit) )?1b)?$/.test(street)
+    && /^(?:(?:(?:suite|ste|unit) )?1b)?$/.test(suite)
+  ) || (
+    address?.provinceCode === "CT" && city === "brookfield" && /^06804(?:-\d{4})?$/.test(zip)
+    && /^540 federal (rd|road)( (?:(?:suite|ste|unit) )?2b)?$/.test(street)
+    && /^(?:(?:(?:suite|ste|unit) )?2b)?$/.test(suite)
+  );
+}
 
 async function fetchB2BStopOrders() {
   let orders = [];
@@ -1980,7 +2004,7 @@ async function fetchB2BStopOrders() {
               displayFulfillmentStatus
               tags
               customer { tags }
-              shippingAddress { zip }
+              shippingAddress { address1 address2 city provinceCode zip }
               lineItems(first: 250) {
                 edges {
                   node {
@@ -2031,12 +2055,14 @@ async function fetchB2BStopOrders() {
     // unique shipping ZIP before a customer-level location tag; this prevents
     // a stale tag on a shared Ares/PWRBLD login from overriding a distinct
     // destination. For a shared ZIP, only one matching customer tag can decide.
-    const orderTags = normalizeOrderTags({ tags: order.tags });
-    const customerTags = normalizeOrderTags({ tags: order.customer?.tags });
+    const orderTags = normalizeOrderTags({ tags: order.tags }).filter((tag) => tag !== "poughkeepsie");
+    const customerTags = normalizeOrderTags({ tags: order.customer?.tags }).filter((tag) => tag !== "poughkeepsie");
     const tags = orderTags.concat(customerTags);
     const zip = String(order.shippingAddress?.zip || "").match(/\d{5}/)?.[0];
     const zipCandidates = zip ? B2B_ZIP_TO_STOP.get(zip) : [];
-    const key = selectB2BStop({
+    const key = VALID_STOP_NAMES.get("poughkeepsie")?.isB2B
+      && !orderTags.some((tag) => VALID_STOP_NAMES.has(tag))
+      && isPoughkeepsieStoreOrder(order, customerTags) ? "poughkeepsie" : selectB2BStop({
       orderTags,
       customerTags,
       zipCandidates,
