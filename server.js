@@ -421,11 +421,12 @@ const ROUTES = [
     time: "8:00 AM",
     vanSize: "Any",
     responsibleDriver: "Berke or Hazar",
-    dutySummary: "Deliver Selden and Miller Place. At Lake Grove, swap vans only before returning to Islandia HQ.",
+    fixedStopOrder: true,
+    dutySummary: "Deliver Selden, Miller Place, and Lake Grove in that order, then return to Islandia HQ.",
     stops: [
       { id: "r4-1", name: "Selden", address: "680 Middle Country Rd, Selden, NY" },
       { id: "r4-2", name: "Miller Place", address: "451 Route 25A, Miller Place, NY" },
-      { id: "r4-swap-lake-grove", name: "Lake Grove — Van Swap", address: "2810 Middle Country Rd, Lake Grove, NY", instruction: "Swap vans only before returning to Islandia HQ. Route #5 handles Lake Grove's order, crates, and product pickup.", isServiceStop: true },
+      { id: "r5-lake-grove-v2", name: "Lake Grove", address: "2810 Middle Country Rd, Lake Grove, NY", instruction: "Drop off Lake Grove's order." },
     ],
   },
   {
@@ -438,7 +439,7 @@ const ROUTES = [
     dutySummary: "Deliver Ronkonkoma, service Lake Grove, then continue to Holbrook.",
     stops: [
       { id: "r5-ronkonkoma-v2", name: "Ronkonkoma", address: "200 Ronkonkoma Ave, Ronkonkoma, NY", instruction: "Product drop-off." },
-      { id: "r5-lake-grove-v2", name: "Lake Grove", address: "2810 Middle Country Rd, Lake Grove, NY", instruction: "Drop off Lake Grove's order and empty crates. Pick up chicken, ingredients, and bus containers for Holbrook." },
+      { id: "r5-lake-grove-service", name: "Lake Grove — Service", address: "2810 Middle Country Rd, Lake Grove, NY", instruction: "Drop off empty crates. Pick up chicken, ingredients, and bus containers for Holbrook.", isServiceStop: true },
       { id: "r5-holbrook-v2", name: "Holbrook", address: "1066 Main Street, Holbrook, NY", instruction: "Drop off the chicken, ingredients, and bus containers picked up at Lake Grove." },
     ],
   },
@@ -4445,7 +4446,7 @@ async function planRouteWithGoogle(route, optimize) {
 }
 
 async function optimizeRouteWithGoogle(route) {
-  return planRouteWithGoogle(route, true);
+  return planRouteWithGoogle(route, !route.fixedStopOrder);
 }
 
 async function planListedRouteWithGoogle(route) {
