@@ -41,15 +41,11 @@ test("Route #4 delivers Lake Grove after Selden and Miller Place with no van swa
   assert.match(server, /planRouteWithGoogle\(route, !route\.fixedStopOrder\)/);
 });
 
-test("Route #5 preserves Richie, empty-crate handling and the Holbrook pickup", () => {
+test("Route #5 keeps Richie and delivers Ronkonkoma then Holbrook without a Lake Grove stop", () => {
   const r5 = server.match(/id: "r5",[\s\S]*?\n  \},/)[0];
   assert.match(r5, /responsibleDriver: "Richie"[\s\S]*?defaultDriver: "Chavez, Richy C"/);
-  assert.match(r5, /name: "Ronkonkoma"[^\n]*instruction: "Product drop-off\."/);
-  assert.match(r5, /name: "Lake Grove — Service"[^\n]*Drop off empty crates\. Pick up chicken, ingredients, and bus containers for Holbrook\.[^\n]*isServiceStop: true/);
-  assert.match(r5, /name: "Holbrook"[^\n]*Drop off the chicken, ingredients, and bus containers picked up at Lake Grove\./);
-  assert.doesNotMatch(r5, /name: "Lake Grove",/);
-  assert.match(server, /route\.stops\.filter\(\(s\) => !s\.isServiceStop\)/);
-  assert.match(board, /stop-instruction/);
+  assert.match(r5, /name: "Ronkonkoma"[^\n]*instruction: "Product drop-off\."[\s\S]*?name: "Holbrook"[^\n]*instruction: "Product drop-off\."/);
+  assert.doesNotMatch(r5, /Lake Grove|r5-lake-grove-service/);
 });
 
 test("invalidates cached navigation when a permanent route changes", () => {

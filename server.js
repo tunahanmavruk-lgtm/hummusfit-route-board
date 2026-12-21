@@ -436,11 +436,10 @@ const ROUTES = [
     vanSize: "Any",
     responsibleDriver: "Richie",
     defaultDriver: "Chavez, Richy C",
-    dutySummary: "Deliver Ronkonkoma, service Lake Grove, then continue to Holbrook.",
+    dutySummary: "Deliver Ronkonkoma, then Holbrook.",
     stops: [
       { id: "r5-ronkonkoma-v2", name: "Ronkonkoma", address: "200 Ronkonkoma Ave, Ronkonkoma, NY", instruction: "Product drop-off." },
-      { id: "r5-lake-grove-service", name: "Lake Grove — Service", address: "2810 Middle Country Rd, Lake Grove, NY", instruction: "Drop off empty crates. Pick up chicken, ingredients, and bus containers for Holbrook.", isServiceStop: true },
-      { id: "r5-holbrook-v2", name: "Holbrook", address: "1066 Main Street, Holbrook, NY", instruction: "Drop off the chicken, ingredients, and bus containers picked up at Lake Grove." },
+      { id: "r5-holbrook-v2", name: "Holbrook", address: "1066 Main Street, Holbrook, NY", instruction: "Product drop-off." },
     ],
   },
 ];
