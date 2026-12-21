@@ -694,12 +694,11 @@ function canonicalVehicleName(value) {
 const DRIVERS = [
   "Chavez, Richy C",
   "Flores Morales, Carlos E",
-  "Hermosa Melendez, Edson D",
   "Kaba, Berke",
   "Soto, Daniel U",
   "Tanglay, Serol",
   "Hazar Kutuk",
-  "Ali Dumez",
+  "Melih Derinalp",
 ];
 
 // Warehouse/fridge crew who are authorized to identify themselves as
