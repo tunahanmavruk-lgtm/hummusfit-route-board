@@ -422,8 +422,9 @@ const ROUTES = [
     vanSize: "Any",
     responsibleDriver: "Berke or Hazar",
     fixedStopOrder: true,
-    dutySummary: "Deliver Selden, Miller Place, and Lake Grove in that order, then return to Islandia HQ.",
+    dutySummary: "Deliver Crunch Fitness, Selden, Miller Place, and Lake Grove in that order, then return to Islandia HQ.",
     stops: [
+      { id: "r4-crunch-fitness", name: "Crunch Fitness", address: "3174 Middle Country Rd, Lake Grove, NY 11755" },
       { id: "r4-1", name: "Selden", address: "680 Middle Country Rd, Selden, NY" },
       { id: "r4-2", name: "Miller Place", address: "451 Route 25A, Miller Place, NY" },
       { id: "r5-lake-grove-v2", name: "Lake Grove", address: "2810 Middle Country Rd, Lake Grove, NY", instruction: "Drop off Lake Grove's order." },
@@ -1786,6 +1787,21 @@ async function fetchTodaysStopOrders() {
   return ordersCache;
 }
 
+// This express stop shares the Lake Grove ZIP with the storefront.
+// Match only the gym's delivery address and a confirmed company label
+// or an exact Crunch route tag; never match on ZIP or contact alone.
+function isCrunchFitnessStoreOrder(order) {
+  const address = order.shippingAddress;
+  const normalize = (value) => String(value || "").toLowerCase().replace(/[.,#]/g, " ").replace(/\s+/g, " ").trim();
+  const tags = normalizeOrderTags(order);
+  return address?.provinceCode === "NY"
+    && normalize(address?.city) === "lake grove"
+    && /^11755(?:-\d{4})?$/.test(String(address?.zip || "").trim())
+    && /^3174 middle country (rd|road)$/.test(normalize(address?.address1))
+    && (["crunch lake grove", "crunch fitness", "crunch fitness lake grove"].includes(normalize(address?.company))
+      || tags.includes("crunch fitness"));
+}
+
 async function refreshOrdersCache() {
   const now = Date.now();
   const { windowStart, windowEnd } = getOrderWindowEastern(new Date());
@@ -1807,6 +1823,7 @@ async function refreshOrdersCache() {
               displayFulfillmentStatus
               tags
               customer { tags }
+              shippingAddress { address1 city company provinceCode zip }
               lineItems(first: 250) {
                 edges {
                   node {
@@ -1850,6 +1867,10 @@ async function refreshOrdersCache() {
 
   const localGroupedByStop = {};
   orders.forEach((order) => {
+    if (isCrunchFitnessStoreOrder(order)) {
+      (localGroupedByStop["crunch fitness"] ||= []).push(order);
+      return;
+    }
     // Check BOTH the order's own tags and the customer's account-level
     // tags — a shared customer account (like PWRBLD, which places
     // orders for 3 different locations from one account) can still be
@@ -1863,7 +1884,7 @@ async function refreshOrdersCache() {
       // routes — ignore any other tag on the customer (marketing tags,
       // campaign names, unrelated labels, etc.)
       const stopMeta = VALID_STOP_NAMES.get(key);
-      if (!stopMeta || stopMeta.isB2B) return; // B2B stops are handled separately below
+      if (!stopMeta || stopMeta.isB2B || key === "crunch fitness") return; // B2B stops are handled separately below
       if (!localGroupedByStop[key]) localGroupedByStop[key] = [];
       localGroupedByStop[key].push(order);
     });
@@ -2004,7 +2025,7 @@ async function fetchB2BStopOrders() {
               displayFulfillmentStatus
               tags
               customer { tags }
-              shippingAddress { address1 address2 city provinceCode zip }
+              shippingAddress { address1 address2 city company provinceCode zip }
               lineItems(first: 250) {
                 edges {
                   node {
@@ -2050,6 +2071,7 @@ async function fetchB2BStopOrders() {
   // "how many total," not an order-by-order breakdown.
   const groupedByStop = {};
   orders.forEach((order) => {
+    if (isCrunchFitnessStoreOrder(order)) return;
     // Location precedence matters for shared wholesale accounts. An exact
     // tag on the individual order is authoritative. Otherwise use the
     // unique shipping ZIP before a customer-level location tag; this prevents
