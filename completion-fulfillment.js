@@ -8,7 +8,7 @@ const { WAREHOUSE } = require('./huntington-fulfillment');
 const {PARTIAL_FULFILLMENT_STORES}=require('./store-fulfillment-policy');
 const FOOD_SHIPMENT_VERSION = 'verified-food-shipment-v1';
 const ORDER_QUERY = `query CompletionOrder($id:ID!){order(id:$id){id name cancelledAt tags customer{tags} displayFulfillmentStatus
-  lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity} pageInfo{hasNextPage}}
+  lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity variant{id sku inventoryItem{id tracked}}} pageInfo{hasNextPage}}
   fulfillmentOrders(first:100){nodes{id status assignedLocation{location{id}} lineItems(first:250){nodes{id remainingQuantity lineItem{id}} pageInfo{hasNextPage}}} pageInfo{hasNextPage}}
   fulfillments(first:100){id status location{id} fulfillmentLineItems(first:250){nodes{quantity lineItem{id}} pageInfo{hasNextPage}}}
 }}`;
@@ -103,6 +103,14 @@ function inspectOrders(orders,job) {
     if(!match || match.quantity!==item.ordered || !Number.isSafeInteger(item.shipped) || item.shipped<0 || item.shipped>item.ordered) throw Error('Order quantities changed since completion');
     if(item.shipped!==item.ordered && match.ids.length!==1) throw Error('Merged-order backorder needs exact line allocation; no shipment created');
     for(const id of match.ids) {
+      if (job.foodShipmentVersion && item.food) {
+        const line = native.get(id);
+        if (!line.sku || line.variant?.sku !== line.sku ||
+            !/^gid:\/\/shopify\/InventoryItem\/\d+$/.test(line.variant?.inventoryItem?.id || '') ||
+            line.variant.inventoryItem.tracked !== true) {
+          throw Error('Food SKU or tracked Shopify inventory item needs review before shipment');
+        }
+      }
       const target = item.shipped===item.ordered ? native.get(id).quantity : item.shipped;
       if (job.foodShipmentVersion && (totals.get(id) || 0) > target) {
         throw Error('Shopify already fulfilled more than this confirmed shipment. Review before posting.');
@@ -158,10 +166,10 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
     const confirmed = [...caseLines, ...(foodLines || [])];
     const quantities = new Map(confirmed.map(line => [line.key, line]));
     const items=source.lineItems.map(item=>quantities.get(itemKey(item))||{key:itemKey(item),ordered:item.quantity,shipped:item.quantity}).sort((a,b)=>a.key.localeCompare(b.key));
-    if (version && (store !== 'Huntington' || quantities.size !== confirmed.length ||
+    if (version && (quantities.size !== confirmed.length ||
         quantities.size !== items.length || items.some(item => !quantities.has(item.key)) ||
         !items.some(item => item.shipped > 0))) {
-      throw Error('The Huntington pilot requires exact confirmed counts and at least one packed item');
+      throw Error('The POS shipment requires exact confirmed counts and at least one packed item');
     }
     if(new Set(items.map(i=>i.key)).size!==items.length) throw Error('Duplicate picking identity');
     const key=digest([store,orderIds]), fingerprint=digest(items), existing=read(file)[key];

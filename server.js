@@ -82,7 +82,7 @@ async function foodShipmentReady() {
     });
     if (!response.ok) return false;
     const health=await response.json();
-    return health.foodShipmentVersion===FOOD_SHIPMENT_VERSION && health.foodShipmentReady===true;
+    return health.foodShipmentVersion===FOOD_SHIPMENT_VERSION && health.foodShipmentStores===14 && health.foodShipmentReady===true;
   } catch {
     return false;
   }
@@ -1105,7 +1105,7 @@ app.get("/api/picked-summary/:stopName", async (req, res) => {
     }
     if(!selected)return res.status(409).json({code:'current_delivery_unavailable',error:'Today’s delivery is not yet verified for receiving. This page will check again automatically. Contact logistics if the delivery has already arrived.'});
     const {record,source,essentialsRecord}=selected;
-    const shipment = store === 'Huntington' ? completionFulfillment.status(store,source.orderId) : null;
+    const shipment = store ? completionFulfillment.status(store,source.orderId) : null;
     if (shipment?.foodShipmentVersion && (req.get('X-HF-Receiving-Food-Shipment')!==FOOD_SHIPMENT_VERSION || !shipment.verifiedAt)) {
       return res.status(409).json({code:'current_delivery_unavailable',error:'Receiving is waiting for the compatible service and verified Shopify shipment.'});
     }
@@ -1152,7 +1152,7 @@ app.get("/api/picked-summary/:stopName", async (req, res) => {
       orderName: orderName,
       pickedBy: record.completedBy || record.pickedBy,
       completedAt: record.completedAt,
-      ...(store==='Huntington' ? {foodShipmentVersion:FOOD_SHIPMENT_VERSION} : {}),
+      ...(store==='Huntington' || shipment?.foodShipmentVersion ? {foodShipmentVersion:FOOD_SHIPMENT_VERSION} : {}),
       ...(shipment?.foodShipmentVersion ? {foodShipmentKey:shipment.key} : {}),
       deliveryDate: store ? (selected.deliveryDate || deliveryDate(source,record)) : null,
       shipmentVerifiedAt: shipment?.foodShipmentVersion ? shipment.verifiedAt : selected.shipmentVerifiedAt || null,
@@ -2961,8 +2961,7 @@ app.post("/api/picking-item", async (req, res) => {
         // Cycled back to the start — clear scan progress so a fresh
         // scan-count cycle can begin cleanly.
         delete record.itemScannedCount[itemKey];
-      } else if (status === "missing" && workflow === "orders" && canonicalStore(key) === 'Huntington' &&
-          process.env.FOOD_SHIPMENT_PILOT === 'Huntington') {
+      } else if (status === "missing" && workflow === "orders" && canonicalStore(key)) {
         record.itemScannedCount[itemKey] = 0;
       }
     }
@@ -3435,10 +3434,9 @@ app.post("/api/picking-finish", async (req, res) => {
         finalCrateNumber:null,workflow,shipment,fulfillment:shipment.orders,completion:completionView(state,key,sourceOrder),waitingForWorkflow:null});
     }
 
-    const foodPilot = store === 'Huntington' && !sourceOrder.isB2B &&
-      process.env.FOOD_SHIPMENT_PILOT === 'Huntington';
+    const foodPilot = Boolean(store) && !sourceOrder.isB2B;
     if (foodPilot && !await foodShipmentReady()) {
-      return res.status(503).json({error:'Huntington shipment pilot is waiting for the compatible receiving service. Picking progress is saved.'});
+      return res.status(503).json({error:'POS shipment is waiting for the compatible receiving service. Picking progress is saved.'});
     }
 
     const state = loadState();
@@ -3496,7 +3494,7 @@ app.post("/api/picking-finish", async (req, res) => {
       ESSENTIALS_SEPARATION_ENABLED
     );
     const { foodComplete, essentialsComplete, allComplete: allWorkflowsComplete } = completion;
-    // Queue the exact pilot shipment before publishing a completed pick.
+    // Queue the exact confirmed shipment before publishing a completed pick.
     // Invalid or ambiguous quantities must never fall through to the old writer.
     let pilotJobKey;
     if (foodPilot && allWorkflowsComplete) {
@@ -4903,7 +4901,6 @@ const receivingService=require('./automatic-receiving').registerAutomaticReceivi
   dir: PERSISTENT_DIR, orderQuery: shopifyGraphQL, inventoryQuery: posShopifyGraphQL,
   exactLocation: exactStoreLocation, verifyToken: verifyLogisticsToken,
   findFoodShipment(store, ids) {
-    if (store!=='Huntington') return null;
     return Object.values(completionFulfillment.read()).find(job=>job.foodShipmentVersion&&
       job.store===store&&job.orderIds.some(id=>ids.includes(id)));
   },

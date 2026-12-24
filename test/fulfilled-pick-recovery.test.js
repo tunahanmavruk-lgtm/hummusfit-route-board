@@ -128,6 +128,7 @@ test('receiving HTTP handler changes from waiting to a complete food/Essentials 
  let handler,fulfilled=false,reads=0;const localRequire=createRequire(file),realRecovery=localRequire('./fulfilled-pick-recovery'),selection=localRequire('./receiving-selection');
  const context={app:{get:(url,callback)=>{handler=callback;}},require:name=>name==='./receiving-selection'?{...selection,selectReceivingDelivery:args=>selection.selectReceivingDelivery({...args,now})}:name==='./fulfilled-pick-recovery'?{...realRecovery,automaticFulfilledDelivery:args=>realRecovery.automaticFulfilledDelivery({...args,now})}:localRequire(name),
   console:{log(){}},pickingKeyFor:name=>name.toLowerCase(),fetchTodaysStopOrders:async()=>({byStopName:{holbrook:current}}),loadState:()=>state,loadArchive:()=>({}),
+  completionFulfillment:{status:()=>null},
   POS_STORE_LOCATIONS:localRequire('./essentials-pos-conversion').POS_STORE_LOCATIONS,ESSENTIALS_SEPARATION_ENABLED:true,
   essentialsTypeFor:localRequire('./essentials-shadow').essentialsTypeFor,caseMapping:localRequire('./essentials-pos-conversion').caseMapping,
   readItemState:(dict,item)=>dict?.[item.title+'::'+item.sku],crateHasAnyItems:()=>false,
