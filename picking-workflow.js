@@ -28,6 +28,20 @@ function workflowCompletion(sourceOrder, foodRecord, essentialsRecord, separatio
   };
 }
 
+// The legacy out-of-state writer fulfills every remaining Shopify line. It is
+// safe to call only when the physical pick confirms every line in full.
+function fullPickConfirmed(sourceOrder, foodRecord, essentialsRecord, separationEnabled, readItemState) {
+  if (!Array.isArray(sourceOrder?.lineItems) || !sourceOrder.lineItems.length) return false;
+  const workflows = [
+    [lineItemsForWorkflow(sourceOrder, 'orders', separationEnabled), foodRecord],
+    ...(separationEnabled ? [[lineItemsForWorkflow(sourceOrder, 'essentials', true), essentialsRecord]] : []),
+  ];
+  return workflows.every(([items, record]) => items.every((item, index) =>
+    Number.isSafeInteger(item.quantity) && item.quantity > 0 &&
+    readItemState(record?.itemStatus, item, index) === 'picked' &&
+    Number(readItemState(record?.itemScannedCount, item, index)) === item.quantity));
+}
+
 // A second order placed during the same picking day may change the merged
 // order ID without invalidating scans. A new local order on a later Eastern
 // calendar day is a different delivery cycle and must start fresh.
@@ -49,5 +63,6 @@ module.exports = {
   lineItemsForWorkflow,
   normalizePickingWorkflow,
   workflowCompletion,
+  fullPickConfirmed,
   shouldStartNewPickingRecord,
 };
