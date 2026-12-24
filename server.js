@@ -3529,7 +3529,7 @@ app.post("/api/picking-finish", async (req, res) => {
           fulfillmentResults=shipment.orders;
         } else if (sourceOrder.isB2B && !fullPickConfirmed(sourceOrder,foodRecord,essentialsRecord,
             ESSENTIALS_SEPARATION_ENABLED,readItemState)) {
-          fulfillmentResults = [{ok:false,error:'Out-of-state items are missing or partial. Exact Shopify fulfillment needs logistics review; no inventory was changed.'}];
+          fulfillmentResults = [{ok:false,error:'Out-of-state items are missing or partial. Exact Shopify fulfillment needs logistics review; no fulfillment was sent.'}];
         } else {
           fulfillmentResults = await autoFulfillPickedOrders(sourceOrder);
         }
