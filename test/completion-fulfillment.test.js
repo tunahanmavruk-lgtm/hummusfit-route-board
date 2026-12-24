@@ -8,7 +8,9 @@ const orderId='gid://shopify/Order/1', food='gid://shopify/LineItem/1', ghost='g
 const warehouse='gid://shopify/Location/103133642999';
 function fixture(store='Huntington'){
   return {id:orderId,name:'#1',cancelledAt:null,tags:[],customer:{tags:[`Hummus Fit ${store}`]},displayFulfillmentStatus:'UNFULFILLED',
-    lineItems:{nodes:[{id:food,title:'Food',sku:'FOOD',quantity:12,currentQuantity:12},{id:ghost,title:'GHOST',sku:'GHOST',quantity:1,currentQuantity:1}],pageInfo:{hasNextPage:false}},
+    lineItems:{nodes:[{id:food,title:'Food',sku:'FOOD',quantity:12,currentQuantity:12,
+      variant:{id:'gid://shopify/ProductVariant/1',sku:'FOOD',inventoryItem:{id:'gid://shopify/InventoryItem/1',tracked:true}}},
+      {id:ghost,title:'GHOST',sku:'GHOST',quantity:1,currentQuantity:1}],pageInfo:{hasNextPage:false}},
     fulfillments:[],fulfillmentOrders:{nodes:[{id:'gid://shopify/FulfillmentOrder/1',status:'OPEN',assignedLocation:{location:{id:warehouse}},lineItems:{nodes:[{id:'gid://shopify/FulfillmentOrderLineItem/1',lineItem:{id:food},remainingQuantity:12},{id:'gid://shopify/FulfillmentOrderLineItem/2',lineItem:{id:ghost},remainingQuantity:1}],pageInfo:{hasNextPage:false}}}],pageInfo:{hasNextPage:false}}};
 }
 function setup(t,{store='Huntington',ghostQuantity=0,mode,order:given,foodPicked}={}){
@@ -30,16 +32,17 @@ function setup(t,{store='Huntington',ghostQuantity=0,mode,order:given,foodPicked
     if(mode==='lost-after-write')throw Error('Response lost');
     return {fulfillmentCreate:{fulfillment:{id:f.id,status:'SUCCESS'},userErrors:[]}};
   };
-  const source={orderId,orders:[{id:orderId}],lineItems:[{title:'Food',sku:'FOOD',quantity:12},{title:'GHOST',sku:'GHOST',quantity:1}]};
+  const source={orderId,orders:[{id:orderId}],lineItems:[{title:'Food',sku:order.lineItems.nodes[0].sku,quantity:12},{title:'GHOST',sku:'GHOST',quantity:1}]};
   const request={store,source,caseLines:[{key:'GHOST::GHOST',ordered:1,shipped:ghostQuantity}],confirmedBy:'Staff'};
   if(foodPicked!==undefined) {
     source.lineItems[0].quantity=10;
     order.lineItems.nodes[0].quantity=10;
     order.lineItems.nodes[0].currentQuantity=10;
     order.fulfillmentOrders.nodes[0].lineItems.nodes[0].remainingQuantity=10;
+    const foodKey='Food::'+source.lineItems[0].sku;
     request.foodLines=confirmedFoodLines({lineItems:[source.lineItems[0]]},{
-      itemStatus:{'Food::FOOD':foodPicked?'partial':'missing'},
-      itemScannedCount:{'Food::FOOD':foodPicked},itemPickedQty:{'Food::FOOD':foodPicked}
+      itemStatus:{[foodKey]:foodPicked?'partial':'missing'},
+      itemScannedCount:{[foodKey]:foodPicked},itemPickedQty:{[foodKey]:foodPicked}
     },(dict,item)=>dict[item.title+'::'+item.sku]);
   }
   const make=()=>createCompletionFulfillment({dir,query,foodShipmentReady:async()=>ready});
@@ -74,6 +77,22 @@ test('confirmed zero food ships only the other packed lines',async t=>{
   const s=setup(t,{foodPicked:0,ghostQuantity:1});
   assert.equal((await s.service.run(s.key)).status,'fulfilled_with_backorder');
   assert.deepEqual(s.order.fulfillments[0].fulfillmentLineItems.nodes,[{quantity:1,lineItem:{id:ghost}}]);
+});
+test('Lynbrook confirmed zero food cannot fulfill unpicked new meals',async t=>{
+  const s=setup(t,{store:'Lynbrook',foodPicked:0,ghostQuantity:1});
+  assert.equal((await s.service.run(s.key)).status,'fulfilled_with_backorder');
+  assert.deepEqual(s.order.fulfillments[0].fulfillmentLineItems.nodes,[{quantity:1,lineItem:{id:ghost}}]);
+  assert.equal(s.calls(),1);
+});
+test('blank or stale food SKU stops shipment before Shopify inventory changes',async t=>{
+  for(const mismatch of ['blank','stale']) {
+    const order=fixture('Lynbrook');
+    if(mismatch==='blank') order.lineItems.nodes[0].sku='';
+    else order.lineItems.nodes[0].variant.sku='STALE';
+    const s=setup(t,{store:'Lynbrook',foodPicked:9,order});
+    assert.equal((await s.service.run(s.key)).status,'needs_review');
+    assert.equal(s.calls(),0);
+  }
 });
 test('queued pilot shipments hold through a Receiving downgrade and resume once compatible',async t=>{
   const s=setup(t,{foodPicked:9});
@@ -113,6 +132,18 @@ test('all 14 verified stores fulfill delivered items once while missing cases st
     assert.equal(result.status,'fulfilled_with_backorder',store);assert.equal(s.calls(),1,store);
     await s.make().run(s.key);assert.equal(s.calls(),1,store);
     assert.deepEqual(s.order.fulfillments[0].fulfillmentLineItems.nodes,[{quantity:12,lineItem:{id:food}}]);
+  }
+});
+test('all 14 POS stores ship only the confirmed food quantity',async t=>{
+  const {POS_STORE_LOCATIONS}=require('../essentials-pos-conversion');
+  for(const store of Object.keys(POS_STORE_LOCATIONS)) {
+    const order=fixture(store);order.customer.tags=[POS_STORE_LOCATIONS[store]];
+    const s=setup(t,{store,order,foodPicked:9});
+    const result=await s.service.run(s.key);
+    assert.equal(result.status,'fulfilled_with_backorder',store);
+    assert.equal(result.foodPicks[0].shipped,9,store);
+    assert.deepEqual(s.order.fulfillments[0].fulfillmentLineItems.nodes,[{quantity:9,lineItem:{id:food}}],store);
+    assert.equal(s.calls(),1,store);
   }
 });
 test('complete shipments work once without altering food calculations',async t=>{
