@@ -29,6 +29,7 @@ const {
   lineItemsForWorkflow,
   normalizePickingWorkflow,
   workflowCompletion,
+  fullPickConfirmed,
   shouldStartNewPickingRecord,
 } = require("./picking-workflow.js");
 const {
@@ -3526,6 +3527,9 @@ app.post("/api/picking-finish", async (req, res) => {
           const jobKey=pilotJobKey || completionFulfillment.enqueue({store,source:sourceOrder,caseLines,confirmedBy:record.completedBy});
           shipment=await completionFulfillment.run(jobKey);
           fulfillmentResults=shipment.orders;
+        } else if (sourceOrder.isB2B && !fullPickConfirmed(sourceOrder,foodRecord,essentialsRecord,
+            ESSENTIALS_SEPARATION_ENABLED,readItemState)) {
+          fulfillmentResults = [{ok:false,error:'Out-of-state items are missing or partial. Exact Shopify fulfillment needs logistics review; no fulfillment was sent.'}];
         } else {
           fulfillmentResults = await autoFulfillPickedOrders(sourceOrder);
         }
