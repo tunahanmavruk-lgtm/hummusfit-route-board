@@ -1107,7 +1107,13 @@ app.get("/api/picked-summary/:stopName", async (req, res) => {
     if(!selected)return res.status(409).json({code:'current_delivery_unavailable',error:'Today’s delivery is not yet verified for receiving. This page will check again automatically. Contact logistics if the delivery has already arrived.'});
     const {record,source,essentialsRecord}=selected;
     const shipment = store ? completionFulfillment.status(store,source.orderId) : null;
-    if (shipment?.foodShipmentVersion && (req.get('X-HF-Receiving-Food-Shipment')!==FOOD_SHIPMENT_VERSION || !shipment.verifiedAt)) {
+    const draftAccess = shipment?.status==='needs_review' && req.get('X-HF-Receiving-Review-Draft')==='v1'
+      ? verifyLogisticsToken(String(req.get('authorization')||'').replace(/^Bearer /,''),'receiving.review.read') : null;
+    const reviewDraft = draftAccess?.sub==='hummusfit-receiving' && draftAccess.store===store &&
+      require('./receiving-review-draft').allowReviewDraft({
+        store, source, record, shipment, header:req.get('X-HF-Receiving-Review-Draft')
+      }) && req.get('X-HF-Receiving-Food-Shipment')===FOOD_SHIPMENT_VERSION;
+    if (shipment?.foodShipmentVersion && (req.get('X-HF-Receiving-Food-Shipment')!==FOOD_SHIPMENT_VERSION || (!shipment.verifiedAt && !reviewDraft))) {
       return res.status(409).json({code:'current_delivery_unavailable',error:'Receiving is waiting for the compatible service and verified Shopify shipment.'});
     }
     const orderName=source.orderName,isB2B=Boolean(source.isB2B),lineItems=source.lineItems;
@@ -1155,6 +1161,7 @@ app.get("/api/picked-summary/:stopName", async (req, res) => {
       completedAt: record.completedAt,
       ...(store==='Huntington' || shipment?.foodShipmentVersion ? {foodShipmentVersion:FOOD_SHIPMENT_VERSION} : {}),
       ...(shipment?.foodShipmentVersion ? {foodShipmentKey:shipment.key} : {}),
+      ...(reviewDraft ? {shopifyReviewPending:true} : {}),
       deliveryDate: store ? (selected.deliveryDate || deliveryDate(source,record)) : null,
       shipmentVerifiedAt: shipment?.foodShipmentVersion ? shipment.verifiedAt : selected.shipmentVerifiedAt || null,
       isB2B: isB2B,
