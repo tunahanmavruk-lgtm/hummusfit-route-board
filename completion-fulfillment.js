@@ -10,7 +10,7 @@ const identity=require('./food-order-identity');
 const legacyReview=require('./legacy-food-review');
 const FOOD_SHIPMENT_VERSION = 'verified-food-shipment-v1';
 const ORDER_QUERY = `query CompletionOrder($id:ID!){order(id:$id){id name cancelledAt tags customer{tags} displayFulfillmentStatus
-  lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity variant{id sku barcode product{status tags productType} inventoryItem{id sku tracked duplicateSkuCount}}} pageInfo{hasNextPage}}
+  lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity variant{id sku barcode product{status tags productType} inventoryItem{id sku tracked}}} pageInfo{hasNextPage}}
   fulfillmentOrders(first:100){nodes{id status assignedLocation{location{id}} lineItems(first:250){nodes{id remainingQuantity lineItem{id}} pageInfo{hasNextPage}}} pageInfo{hasNextPage}}
   fulfillments(first:100){id status location{id} fulfillmentLineItems(first:250){nodes{quantity lineItem{id}} pageInfo{hasNextPage}}}
 }}`;
@@ -157,7 +157,7 @@ function planOrder(order,evidence,job) {
   if([...needed.values()].some(n=>n!==0) || !input.length) throw Error('Exact picked quantities are not fulfillable');
   return {done:false,fulfillment:{notifyCustomer:false,lineItemsByFulfillmentOrder:input}};
 }
-function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false,legacyApproval=null,legacyAliasQuery=query}) {
+function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false,legacyApproval=null,legacyAliasQuery=query,identityInventoryQuery=null}) {
   const file=path.join(dir,'completion-fulfillments-v1.json');
   // Serialize the entire writer: overlapping merged order sets must not race.
   let tail=Promise.resolve();
@@ -201,7 +201,8 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
     if (job.foodShipmentVersion && job.verifiedAt) return summary(job);
     try {
       if (job.foodShipmentVersion && !await foodShipmentReady()) throw Error('Waiting for the compatible Receiving service before shipping');
-      let orders=await Promise.all(job.orderIds.map(async id=>(await query(ORDER_QUERY,{id})).order));
+      const getOrder=async id=>identity.hydrateDriftInventory((await query(ORDER_QUERY,{id})).order,identityInventoryQuery);
+      let orders=await Promise.all(job.orderIds.map(getOrder));
       // Separate explicit manager review from immutable pre-pick identity. The exact
       // saved job can be reviewed only once; no prior attempted or credited shipment.
       if(!job.legacyIdentityReview&&legacyApproval){
@@ -247,7 +248,7 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
         if(result?.userErrors?.length) throw Error(result.userErrors.map(e=>e.message).join('; '));
         if(!result?.fulfillment?.id || result.fulfillment.status!=='SUCCESS') throw Error('Shopify fulfillment response is not confirmed');
         job.orders[order.id].fulfillmentId=result.fulfillment.id;persist(key,job);
-        const fresh=(await query(ORDER_QUERY,{id:order.id})).order;
+        const fresh=await getOrder(order.id);
         orders=orders.map(o=>o.id===order.id?fresh:o);evidence=inspectOrders(orders,job);
         if(evidence.identityReviewKeys.length)job.identityReviewKeys=[...new Set([...(job.identityReviewKeys||[]),...evidence.identityReviewKeys])];
         if(!planOrder(fresh,evidence,job).done) throw Error('Shopify has not confirmed the exact shipment');

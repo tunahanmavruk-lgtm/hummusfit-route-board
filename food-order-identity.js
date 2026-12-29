@@ -108,4 +108,22 @@ function preflight(items) {
    return [];
  });
 }
-module.exports={VERSION,SKU_REVIEW,lineReference,validRefs,captureFoodIdentity,savedLine,currentSkuForDrift,createAliasVerifier,preflight,safeSku};
+// The order credential can read native variant/item identity but not the
+// duplicateSkuCount field (read_inventory). Read that separately using the
+// already-provisioned POS inventory reader, and only when both IDs agree.
+const DUPLICATE_QUERY=`query FoodIdentityDuplicateCount($id:ID!){productVariant(id:$id){id sku inventoryItem{id sku tracked duplicateSkuCount}}}`;
+async function hydrateDriftInventory(order, inventoryQuery){
+ if(!inventoryQuery||!Array.isArray(order?.lineItems?.nodes))return order;
+ const cache=new Map();
+ for(const line of order.lineItems.nodes){
+   const v=line.variant,item=v?.inventoryItem;
+   if(!v?.sku||v.sku===line.sku||!item)continue;
+   delete item.duplicateSkuCount;
+   if(!gid('ProductVariant',v.id)||!gid('InventoryItem',item.id)||item.tracked!==true||item.sku!==v.sku)continue;
+   if(!cache.has(v.id))cache.set(v.id,(async()=>{try{return (await inventoryQuery(DUPLICATE_QUERY,{id:v.id})).productVariant;}catch{return null;}})());
+   const fresh=await cache.get(v.id),stock=fresh?.inventoryItem;
+   if(fresh?.id===v.id&&fresh.sku===v.sku&&stock?.id===item.id&&stock.sku===item.sku&&stock.tracked===true&&Number.isSafeInteger(stock.duplicateSkuCount)&&stock.duplicateSkuCount>=0)item.duplicateSkuCount=stock.duplicateSkuCount;
+ }
+ return order;
+}
+module.exports={DUPLICATE_QUERY,hydrateDriftInventory,VERSION,SKU_REVIEW,lineReference,validRefs,captureFoodIdentity,savedLine,currentSkuForDrift,createAliasVerifier,preflight,safeSku};

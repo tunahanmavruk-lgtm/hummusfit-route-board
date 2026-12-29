@@ -7,7 +7,7 @@ const { receiptOrders,receiptForOrder } = require('./receipt-orders');
 const { partialReceiptAllowed, fullyDelivered, CUTOVER: HUNTINGTON_CUTOVER } = require('./huntington-fulfillment');
 const { createFulfillmentCredit } = require('./huntington-fulfillment-credit');
 const {usesSafeCredits}=require('./store-fulfillment-policy');
-const {currentSkuForDrift,savedLine}=require('./food-order-identity');
+const {currentSkuForDrift,savedLine,hydrateDriftInventory}=require('./food-order-identity');
 
 const RELEASE = 'receiving-auto-2026-10-13-v1';
 const CUTOVER = Date.parse('2026-10-13T20:21:19Z');
@@ -17,7 +17,7 @@ const ORDER_QUERY = `query AutomaticReceiptOrder($id: ID!) {
     fulfillments(first: 100) { id createdAt status location { id }
       fulfillmentLineItems(first:250) { nodes { quantity lineItem { id } } pageInfo { hasNextPage endCursor } } }
     lineItems(first: 250) { pageInfo { hasNextPage endCursor } nodes { id sku quantity
-      variant { id sku barcode product { status productType tags } inventoryItem { id sku tracked duplicateSkuCount } }
+      variant { id sku barcode product { status productType tags } inventoryItem { id sku tracked } }
     } }
   }
 }`;
@@ -86,7 +86,8 @@ function verifyGroup(group, plan) {
     changes[0].location?.id===plan.locationId,'Exact Shopify adjustment proof does not match');
 }
 
-function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocation, findFoodShipment=()=>null, env=process.env, now=Date.now}) {
+function createAutomaticReceiving({dir, orderQuery:rawOrderQuery, inventoryQuery, identityInventoryQuery=null, exactLocation, findFoodShipment=()=>null, env=process.env, now=Date.now}) {
+  const orderQuery=async(document,variables)=>{const data=await rawOrderQuery(document,variables);if(document===ORDER_QUERY&&data?.order)await hydrateDriftInventory(data.order,identityInventoryQuery);return data;};
   const ledgerFile=path.join(dir,'automatic-receiving-v1.json');
   const flowFile=path.join(dir,'store-flow-credit-proofs.json');
   const holbrookFile=path.join(dir,'holbrook-flow-credit-proofs.json');
