@@ -7,6 +7,7 @@ const { POS_STORE_LOCATIONS } = require('./essentials-pos-conversion');
 const { WAREHOUSE } = require('./huntington-fulfillment');
 const {PARTIAL_FULFILLMENT_STORES}=require('./store-fulfillment-policy');
 const identity=require('./food-order-identity');
+const legacyReview=require('./legacy-food-review');
 const FOOD_SHIPMENT_VERSION = 'verified-food-shipment-v1';
 const ORDER_QUERY = `query CompletionOrder($id:ID!){order(id:$id){id name cancelledAt tags customer{tags} displayFulfillmentStatus
   lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity variant{id sku barcode product{status tags productType} inventoryItem{id sku tracked duplicateSkuCount}}} pageInfo{hasNextPage}}
@@ -156,7 +157,7 @@ function planOrder(order,evidence,job) {
   if([...needed.values()].some(n=>n!==0) || !input.length) throw Error('Exact picked quantities are not fulfillable');
   return {done:false,fulfillment:{notifyCustomer:false,lineItemsByFulfillmentOrder:input}};
 }
-function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false}) {
+function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false,legacyApproval=null}) {
   const file=path.join(dir,'completion-fulfillments-v1.json');
   // Serialize the entire writer: overlapping merged order sets must not race.
   let tail=Promise.resolve();
@@ -189,6 +190,11 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
       confirmedBy,confirmedAt:new Date().toISOString(),status:'queued',orders:{}});
     return key;
   }
+  function hasLegacyPriorProof(orderId){
+    return ['store-flow-credit-proofs.json','holbrook-flow-credit-proofs.json','huntington-fulfillment-credits-v1.json',
+      'automatic-receiving-v1.json','essentials-pos-receipts.json','confirmed-line-receipts-v1.json']
+      .some(name=>Object.values(read(path.join(dir,name))).some(entry=>entry.orderId===orderId||String(entry.orderId||'').split(',').includes(orderId)||entry.orderIds?.includes(orderId)));
+  }
   async function run(key) {return locked(async()=>{
     let job=read(file)[key];if(!job) throw Error('Saved completion not found');
     if(!durable) throw Error('Persistent completion ledger unavailable');
@@ -196,6 +202,18 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
     try {
       if (job.foodShipmentVersion && !await foodShipmentReady()) throw Error('Waiting for the compatible Receiving service before shipping');
       let orders=await Promise.all(job.orderIds.map(async id=>(await query(ORDER_QUERY,{id})).order));
+      // Separate explicit manager review from immutable pre-pick identity. The exact
+      // saved job can be reviewed only once; no prior attempted or credited shipment.
+      if(!job.legacyIdentityReview&&legacyApproval){
+        const review=await legacyReview.review({job,orders,approval:legacyApproval,query,verifyIdentityDestination,
+          hasPriorProof:hasLegacyPriorProof});
+        if(review){
+          const candidate={...job,legacyIdentityReview:review};
+          const preflight=inspectOrders(orders,candidate);
+          if(preflight.identityReviewKeys.length!==1||preflight.identityReviewKeys[0]!==review.itemKey||orders.some(o=>planOrder(o,preflight,candidate).done))throw Error(identity.SKU_REVIEW);
+          job=candidate;persist(key,job);
+        }
+      }
       let evidence=inspectOrders(orders,job);
       if(evidence.identityReviewKeys.length){
         for(const order of orders){
@@ -217,6 +235,7 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
       }
       for(const order of orders) {
         const previous=job.orders[order.id]||{};
+        if(job.legacyIdentityReview&&!previous.attemptedAt&&(order.fulfillments.length!==0||hasLegacyPriorProof(order.id)))throw Error(identity.SKU_REVIEW);
         const plan=planOrder(order,evidence,job);
         if(plan.done) {job.orders[order.id]={...previous,status:'verified',fulfillmentIds:plan.fulfillmentIds};persist(key,job);continue;}
         // Any request that might have reached Shopify is never sent twice,

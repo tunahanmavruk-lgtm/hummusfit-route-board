@@ -45,7 +45,15 @@ function exactRef(ref,order,line){
    ref.sku===line.sku&&ref.variantId===line.variant?.id&&ref.inventoryItemId===line.variant?.inventoryItem?.id;
 }
 function savedLine(job,order,line) {
- if(job?.foodIdentityVersion!==VERSION||!job.orderIds?.includes(order.id)) return null;
+ if(!job?.orderIds?.includes(order.id)) return null;
+ if(job.foodIdentityVersion!==VERSION){
+   const review=job.legacyIdentityReview;
+   if(job.foodIdentityVersion||job.orderIds.length!==1||review?.version!=='manager-legacy-food-review-v1'||!review.confirmedBy||
+      review.deliveryConfirmed!==true||review.historyReviewed!==true||!Number.isFinite(Date.parse(review.reviewedAt)))return null;
+   const items=job.items.filter(i=>i.food===true&&i.key===review.itemKey&&i.key.endsWith('::'+line.sku));
+   if(items.length!==1||items[0].ordered!==line.quantity||items[0].shipped!==line.quantity||!exactRef(review.ref,order,line))return null;
+   return {item:items[0],ref:review.ref};
+ }
  const matches=(job.items||[]).filter(i=>i.food===true&&i.identityRefs?.some(r=>r.lineId===line.id));
  if(matches.length!==1) return null;
  const item=matches[0],refs=item.identityRefs;
@@ -60,7 +68,8 @@ function savedLine(job,order,line) {
 // this doesn't authorize a title/SKU lookup or any historical ledger replay.
 function currentSkuForDrift(job,order,line,variant=line.variant) {
  const proof=savedLine(job,order,line);
- if(job?.identityWritesApproved!==true||!proof||!proof.ref.aliasSafe||!safeSku(variant?.sku)||variant.sku===line.sku||
+ if(job?.legacyIdentityReview&&variant?.sku!==job.legacyIdentityReview.ref?.currentSku)return null;
+ if((job?.identityWritesApproved!==true&&!job?.legacyIdentityReview)||!proof||!proof.ref.aliasSafe||!safeSku(variant?.sku)||variant.sku===line.sku||
     variant.id!==proof.ref.variantId||variant.inventoryItem?.id!==proof.ref.inventoryItemId||
     variant.inventoryItem?.tracked!==true||variant.inventoryItem?.sku!==variant.sku||
     variant.product?.status!=='ACTIVE'||!Array.isArray(variant.product.tags)||
