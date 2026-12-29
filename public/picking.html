@@ -1535,7 +1535,7 @@
   }
 
   function itemMatchesScan(item, scannedCode){
-    var expectedCodes = Array.isArray(item.scanCodes) && item.scanCodes.length
+    var expectedCodes = Array.isArray(item.scanCodes)
       ? item.scanCodes
       : [item.scanCode || item.sku || ''];
     var scanned = String(scannedCode || '').trim();
@@ -1593,7 +1593,7 @@
     }).then(function(r){ return r.json(); }).then(function(result){
       if(!result.matched){
         closeScanner();
-        alert(result.needsPicker ? "Select who's picking this order first." : (result.alreadyResolved ? 'That item is already fully accounted for.' : 'Could not match that scan — try again.'));
+        alert(result.needsPicker ? "Select who's picking this order first." : (result.alreadyResolved ? 'That item is already fully accounted for.' : result.ambiguous ? 'Barcode matches multiple order rows. Ask logistics before scanning.' : 'Could not match that scan — try again.'));
         return;
       }
       playScanFeedback();
@@ -2046,6 +2046,9 @@
           ' ('+escapeHtml(line.shortfall)+' short at picking).</p>';
       }).join('');
       html+='<div class="completed-banner"><div>Food picking: '+(completion.foodComplete?'saved':'in progress')+'</div><div>Essentials: '+(completion.essentialsComplete?'saved':'in progress')+'</div><div>'+escapeHtml(stateLabels[completion.shopifyStatus]||'Shopify status needs review')+'</div>'+
+        (completion.identityWarnings||[]).map(function(line){
+          return '<p>⚠ '+escapeHtml(line.title)+': '+escapeHtml(line.reason)+'</p>';
+        }).join('')+
         (shipment && shipment.error?'<p>'+escapeHtml(shipment.error)+'</p>':'')+
         recounts+
         '<p>Receiving corrections and case-to-unit conversion run after store confirmation. “Picking saved” does not mean inventory is corrected.</p>'+

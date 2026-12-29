@@ -1,5 +1,6 @@
 // A review draft is deliberately not a verified shipment. Only explicitly
-// configured exact local orders may be revealed to the upgraded Receiving GET.
+// configured exact local orders or newly captured identity-review shipments.
+const {VERSION,SKU_REVIEW}=require("./food-order-identity");
 const validId=id=>typeof id==='string' && /^gid:\/\/shopify\/Order\/\d+$/.test(id);
 function isConfigured(id,store,env) {
   if (!validId(id) || typeof store!=='string' || !store) return false;
@@ -18,11 +19,14 @@ function isConfigured(id,store,env) {
 }
 function allowReviewDraft({store,source,record,shipment,header,env=process.env}) {
   const id=source?.orderId;
-  return Boolean(header==='v1' && isConfigured(id,store,env) && record?.orderId===id &&
+  const ids=typeof id==='string'?id.split(','):[];
+  const exactSet=ids.length>0&&ids.length<=20&&ids.every(validId)&&new Set(ids).size===ids.length&&
+    shipment?.orders?.length===ids.length&&new Set(shipment.orders.map(o=>o.orderId)).size===ids.length&&
+    shipment.orders.every(o=>ids.includes(o.orderId)&&!o.attemptedAt&&!o.ok);
+  const futureReview=env.FOOD_IDENTITY_REVIEW_DRAFTS_ENABLED==='true'&&shipment?.foodIdentityVersion===VERSION&&shipment.store===store;
+  return Boolean(header==='v1' && exactSet&&(isConfigured(id,store,env)||futureReview) && record?.orderId===id &&
     record.completedAt && shipment?.foodShipmentVersion==='verified-food-shipment-v1' &&
     shipment.status==='needs_review' && !shipment.verifiedAt &&
-    shipment.error==='Food SKU or tracked Shopify inventory item needs review before shipment' &&
-    shipment.orders?.length===1 && shipment.orders[0].orderId===id &&
-    !shipment.orders[0].attemptedAt && !shipment.orders[0].ok);
+    shipment.error===SKU_REVIEW);
 }
 module.exports={allowReviewDraft};

@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { deliveredQuantities, LOCATION } = require('./huntington-fulfillment');
 const {storePolicy,orderPolicy}=require('./store-fulfillment-policy');
 const {VERIFIED_CASE_MAPPINGS}=require('./essentials-pos-conversion');
+const {currentSkuForDrift,savedLine}=require('./food-order-identity');
 const hash = v => crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const read = file => { try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); if (!r || Array.isArray(r)) throw new Error('Invalid credit ledger'); return r; } catch(e) { if(e.code === 'ENOENT') return {}; throw e; } };
 const STOCK_QUERY = `query HuntingtonCreditStock($id:ID!,$locationId:ID!){inventoryItem(id:$id){id sku tracked inventoryLevel(locationId:$locationId){quantities(names:["available"]){name quantity}}}}`;
@@ -15,7 +16,7 @@ function verifyCredit(group, entry) {
       changes[0].item?.id !== entry.inventoryItemId || changes[0].location?.id !== (entry.locationId||LOCATION) ||
       changes[0].delta !== entry.quantity) throw new Error('Exact Huntington fulfillment credit proof does not match');
 }
-function createFulfillmentCredit({dir, orderQuery, inventoryQuery, orderQueryText, groupQuery, adjustMutation, exactLocation, now=Date.now}) {
+function createFulfillmentCredit({dir, orderQuery, inventoryQuery, orderQueryText, groupQuery, adjustMutation, exactLocation, findFoodShipment=()=>null, now=Date.now}) {
   const file = path.join(dir, 'huntington-fulfillment-credits-v1.json'), flights = new Map();
   function write(key, value) {
     const all=read(file);all[key]=value;const tmp=file+'.tmp',fd=fs.openSync(tmp,'w');
@@ -42,9 +43,22 @@ function createFulfillmentCredit({dir, orderQuery, inventoryQuery, orderQueryTex
       if(!fulfilled) return {ok:true,status:'not_in_fulfillment',lineItemId};
       const line=order.lineItems.nodes.find(l=>l.id===lineItemId), inventoryItemId=line.variant?.inventoryItem?.id;
       if(!line.sku || !/^gid:\/\/shopify\/InventoryItem\/\d+$/.test(inventoryItemId||'')) return {ok:true,status:'receipt_only',lineItemId};
+      let stockSku=line.sku;
+      if(line.variant?.sku&&line.variant.sku!==line.sku){
+        const job=findFoodShipment(store,[orderId]),saved=job?.orders?.[orderId];
+        stockSku=currentSkuForDrift(job,order,line);
+        const exactShipment=saved?.attemptedAt&&
+          (saved.fulfillmentId===fulfillmentId||saved.fulfillmentIds?.includes(fulfillmentId));
+        const proof=savedLine(job,order,line);
+        const packed=proof?.item.shipped===proof?.item.ordered?line.quantity:proof?.item.shipped;
+        if(!stockSku||!exactShipment||order.fulfillments.length!==1||fulfilled.quantity!==packed)throw Error('SKU change requires exact saved shipment identity before store credit');
+      }
       const legacy=[...Object.values(read(path.join(dir,'store-flow-credit-proofs.json'))),...Object.values(read(path.join(dir,'holbrook-flow-credit-proofs.json')))].filter(e=>e.orderId===orderId&&e.lineItemId===lineItemId);
       if(legacy.length) throw new Error('Existing legacy Flow credit requires reconciliation; no additional credit sent');
-      let entry=read(file)[key];
+      const ledger=read(file);
+      if(stockSku!==line.sku&&Object.values(ledger).some(e=>e.orderId===orderId&&e.lineItemId===lineItemId&&
+        (e.fulfillmentId!==fulfillmentId||e.locationId!==locationId)))throw Error('Conflicting historical credit needs inventory review');
+      let entry=ledger[key];
       if(entry && (entry.quantity!==fulfilled.quantity || entry.inventoryItemId!==inventoryItemId || entry.sku!==line.sku)) throw new Error('Fulfillment changed after credit started');
       if(!entry) {
         let stock=(await inventoryQuery(STOCK_QUERY,{id:inventoryItemId,locationId})).inventoryItem;
@@ -70,7 +84,7 @@ function createFulfillmentCredit({dir, orderQuery, inventoryQuery, orderQueryTex
           stock=(await inventoryQuery(STOCK_QUERY,{id:inventoryItemId,locationId})).inventoryItem;
           available=stock?.inventoryLevel?.quantities?.find(q=>q.name==='available')?.quantity;
         }
-        if(stock?.id!==inventoryItemId||stock.sku!==line.sku||stock.tracked!==true||!Number.isSafeInteger(available)) throw new Error('Destination inventory identity or activation needs review');
+        if(stock?.id!==inventoryItemId||stock.sku!==stockSku||stock.tracked!==true||!Number.isSafeInteger(available)) throw new Error('Destination inventory identity or activation needs review');
         entry={status:'pending',store,locationId,orderId,fulfillmentId,lineItemId,sku:line.sku,inventoryItemId,quantity:fulfilled.quantity,startedAt:now(),key,
           input:{name:'available',reason:'correction',referenceDocumentUri:`gid://agent-hazar-receiving/FulfillmentCredit/${key}`,
             changes:[{inventoryItemId,locationId,delta:fulfilled.quantity,changeFromQuantity:available}]}};

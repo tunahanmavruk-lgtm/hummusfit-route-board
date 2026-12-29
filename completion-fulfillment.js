@@ -6,9 +6,10 @@ const crypto = require('node:crypto');
 const { POS_STORE_LOCATIONS } = require('./essentials-pos-conversion');
 const { WAREHOUSE } = require('./huntington-fulfillment');
 const {PARTIAL_FULFILLMENT_STORES}=require('./store-fulfillment-policy');
+const identity=require('./food-order-identity');
 const FOOD_SHIPMENT_VERSION = 'verified-food-shipment-v1';
 const ORDER_QUERY = `query CompletionOrder($id:ID!){order(id:$id){id name cancelledAt tags customer{tags} displayFulfillmentStatus
-  lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity variant{id sku inventoryItem{id tracked}}} pageInfo{hasNextPage}}
+  lineItems(first:250){nodes{id title variantTitle sku quantity currentQuantity variant{id sku barcode product{status tags productType} inventoryItem{id sku tracked duplicateSkuCount}}} pageInfo{hasNextPage}}
   fulfillmentOrders(first:100){nodes{id status assignedLocation{location{id}} lineItems(first:250){nodes{id remainingQuantity lineItem{id}} pageInfo{hasNextPage}}} pageInfo{hasNextPage}}
   fulfillments(first:100){id status location{id} fulfillmentLineItems(first:250){nodes{quantity lineItem{id}} pageInfo{hasNextPage}}}
 }}`;
@@ -62,7 +63,7 @@ function confirmedFoodLines(food, record, readItemState) {
   });
 }
 function inspectOrders(orders,job) {
-  const aggregate=new Map(), native=new Map(), totals=new Map(), ids=new Set();
+  const aggregate=new Map(), native=new Map(), totals=new Map(), ids=new Set(), identityReviewKeys=new Set();
   for(const order of orders) {
     if(!order || order.cancelledAt || !job.orderIds.includes(order.id) || ids.has(order.id) ||
        !Array.isArray(order.lineItems?.nodes) || order.lineItems.pageInfo?.hasNextPage ||
@@ -105,10 +106,14 @@ function inspectOrders(orders,job) {
     for(const id of match.ids) {
       if (job.foodShipmentVersion && item.food) {
         const line = native.get(id);
-        if (!line.sku || line.variant?.sku !== line.sku ||
-            !/^gid:\/\/shopify\/InventoryItem\/\d+$/.test(line.variant?.inventoryItem?.id || '') ||
-            line.variant.inventoryItem.tracked !== true) {
-          throw Error('Food SKU or tracked Shopify inventory item needs review before shipment');
+        const order=orders.find(o=>o.id===line.orderId);
+        const hasSnapshot=job.foodIdentityVersion===identity.VERSION&&Array.isArray(item.identityRefs)&&item.identityRefs.length>0;
+        if (hasSnapshot&&!identity.savedLine(job,order,line)) throw Error(identity.SKU_REVIEW);
+        const stableLegacy=line.sku&&line.variant?.sku===line.sku&&
+          /^gid:\/\/shopify\/InventoryItem\/\d+$/.test(line.variant?.inventoryItem?.id||'')&&line.variant.inventoryItem.tracked===true;
+        if (!stableLegacy) {
+          if(!identity.currentSkuForDrift(job,order,line))throw Error(identity.SKU_REVIEW);
+          identityReviewKeys.add(item.key);
         }
       }
       const target = item.shipped===item.ordered ? native.get(id).quantity : item.shipped;
@@ -118,7 +123,7 @@ function inspectOrders(orders,job) {
       targets.set(id,target);
     }
   }
-  return {native,totals,targets};
+  return {native,totals,targets,identityReviewKeys:[...identityReviewKeys]};
 }
 function planOrder(order,evidence,job) {
   const {native,totals,targets}=evidence;
@@ -151,13 +156,13 @@ function planOrder(order,evidence,job) {
   if([...needed.values()].some(n=>n!==0) || !input.length) throw Error('Exact picked quantities are not fulfillable');
   return {done:false,fulfillment:{notifyCustomer:false,lineItemsByFulfillmentOrder:input}};
 }
-function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true}) {
+function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false}) {
   const file=path.join(dir,'completion-fulfillments-v1.json');
   // Serialize the entire writer: overlapping merged order sets must not race.
   let tail=Promise.resolve();
   const locked=fn=>{const next=tail.then(fn,fn);tail=next.catch(()=>{});return next;};
   function persist(key,job) {const all=read(file);all[key]=job;durableWrite(file,all);}
-  function enqueue({store,source,caseLines,foodLines,confirmedBy}) {
+  function enqueue({store,source,caseLines,foodLines,foodIdentityRecord,confirmedBy}) {
     if(!durable) throw Error('Persistent completion ledger unavailable; no Shopify write allowed');
     if(!canonicalStore(store) || source.isB2B || !confirmedBy) throw Error('Confirmed POS store completion required');
     const orderIds=[...new Set((source.orders||[]).map(o=>o.id))].sort();
@@ -175,7 +180,13 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
     const key=digest([store,orderIds]), fingerprint=digest(items), existing=read(file)[key];
     if(existing) {if(existing.fingerprint!==fingerprint || existing.foodShipmentVersion!==version) throw Error('Shipment already saved with different counts; review before changing it');return key;}
     for(const other of Object.values(read(file))) if(other.orderIds.some(id=>orderIds.includes(id))) throw Error('An overlapping shipment already exists; review it instead of creating another');
-    persist(key,{key,fingerprint,store,orderIds,items,foodShipmentVersion:version,confirmedBy,confirmedAt:new Date().toISOString(),status:'queued',orders:{}});
+    const identityVersion=version&&source.foodIdentityVersion===identity.VERSION?identity.VERSION:undefined;
+    const snapshotItems=identityVersion?items.map(item=>item.food?{...item,
+      identityRefs:foodIdentityRecord?.foodIdentityVersion===identity.VERSION
+        ? structuredClone(foodIdentityRecord.foodIdentityRefs?.[item.key]||[]):[]}:item):items;
+    persist(key,{key,fingerprint,store,orderIds,items:snapshotItems,foodShipmentVersion:version,
+      ...(identityVersion?{foodIdentityVersion:identityVersion,identityWritesApproved:identityWritesEnabled===true}:{}),
+      confirmedBy,confirmedAt:new Date().toISOString(),status:'queued',orders:{}});
     return key;
   }
   async function run(key) {return locked(async()=>{
@@ -186,6 +197,20 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
       if (job.foodShipmentVersion && !await foodShipmentReady()) throw Error('Waiting for the compatible Receiving service before shipping');
       let orders=await Promise.all(job.orderIds.map(async id=>(await query(ORDER_QUERY,{id})).order));
       let evidence=inspectOrders(orders,job);
+      if(evidence.identityReviewKeys.length){
+        for(const order of orders){
+          if(job.orders[order.id]?.attemptedAt)continue;
+          const driftLines=[...evidence.native.values()].filter(line=>line.orderId===order.id&&
+            evidence.identityReviewKeys.includes(line.key)&&line.variant?.sku!==line.sku);
+          if(driftLines.length){
+            const historical=['store-flow-credit-proofs.json','holbrook-flow-credit-proofs.json','huntington-fulfillment-credits-v1.json']
+              .some(name=>Object.values(read(path.join(dir,name))).some(entry=>entry.orderId===order.id));
+            if(historical)throw Error(identity.SKU_REVIEW);
+            for(const line of driftLines)if(!await verifyIdentityDestination({store:job.store,line}))throw Error(identity.SKU_REVIEW);
+          }
+        }
+        job.identityReviewKeys=[...new Set([...(job.identityReviewKeys||[]),...evidence.identityReviewKeys])];persist(key,job);
+      }
       if (job.foodShipmentVersion && orders.some(order=>!job.orders[order.id]?.attemptedAt &&
           order.fulfillments.some(f=>f.status==='SUCCESS'))) {
         throw Error('An existing Shopify shipment needs review before entering the food pilot');
@@ -205,6 +230,7 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
         job.orders[order.id].fulfillmentId=result.fulfillment.id;persist(key,job);
         const fresh=(await query(ORDER_QUERY,{id:order.id})).order;
         orders=orders.map(o=>o.id===order.id?fresh:o);evidence=inspectOrders(orders,job);
+        if(evidence.identityReviewKeys.length)job.identityReviewKeys=[...new Set([...(job.identityReviewKeys||[]),...evidence.identityReviewKeys])];
         if(!planOrder(fresh,evidence,job).done) throw Error('Shopify has not confirmed the exact shipment');
         job.orders[order.id].status='verified';
         job.orders[order.id].fulfillmentIds=fresh.fulfillments.filter(f=>f.status==='SUCCESS').map(f=>f.id);
@@ -218,8 +244,9 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
   function summary(job) {
     if(!job) return null;
     return {key:job.key,status:job.status,error:job.error||null,verifiedAt:job.verifiedAt||null,foodShipmentVersion:job.foodShipmentVersion,
+      foodIdentityVersion:job.foodIdentityVersion,store:job.store,identityReviewKeys:job.identityReviewKeys||[],
       ...(job.foodShipmentVersion ? {
-        foodPicks:job.items.filter(item=>item.food),
+        foodPicks:job.items.filter(item=>item.food).map(({identityRefs,...item})=>item),
         warehouseRecounts:job.items.filter(item=>item.food&&item.shipped<item.ordered)
           .map(item=>({item:item.key,shortfall:item.ordered-item.shipped,status:'recount_needed'}))
       } : {}),

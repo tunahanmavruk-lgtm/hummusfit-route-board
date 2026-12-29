@@ -7,6 +7,7 @@ const { receiptOrders,receiptForOrder } = require('./receipt-orders');
 const { partialReceiptAllowed, fullyDelivered, CUTOVER: HUNTINGTON_CUTOVER } = require('./huntington-fulfillment');
 const { createFulfillmentCredit } = require('./huntington-fulfillment-credit');
 const {usesSafeCredits}=require('./store-fulfillment-policy');
+const {currentSkuForDrift,savedLine}=require('./food-order-identity');
 
 const RELEASE = 'receiving-auto-2026-10-13-v1';
 const CUTOVER = Date.parse('2026-10-13T20:21:19Z');
@@ -16,7 +17,7 @@ const ORDER_QUERY = `query AutomaticReceiptOrder($id: ID!) {
     fulfillments(first: 100) { id createdAt status location { id }
       fulfillmentLineItems(first:250) { nodes { quantity lineItem { id } } pageInfo { hasNextPage endCursor } } }
     lineItems(first: 250) { pageInfo { hasNextPage endCursor } nodes { id sku quantity
-      variant { id product { status productType tags } inventoryItem { id } }
+      variant { id sku barcode product { status productType tags } inventoryItem { id sku tracked duplicateSkuCount } }
     } }
   }
 }`;
@@ -27,7 +28,7 @@ const GROUP_QUERY = `query AutomaticReceiptGroup($id: ID!) {
 }`;
 const VARIANT_QUERY = `query AutomaticReceiptVariant($id: ID!, $locationId: ID!) {
   productVariant(id: $id) { id sku barcode product { status tags collections(first: 100) { nodes { title } pageInfo { hasNextPage } } }
-    inventoryItem { id sku tracked inventoryLevel(locationId: $locationId) { quantities(names: ["available"]) { name quantity } } }
+    inventoryItem { id sku tracked duplicateSkuCount inventoryLevel(locationId: $locationId) { quantities(names: ["available"]) { name quantity } } }
   }
 }`;
 const ADJUST_MUTATION = `mutation AutomaticReceiptCorrection($input: InventoryAdjustQuantitiesInput!, $key: String!) {
@@ -92,7 +93,7 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
   const flights=new Map();
   const flowAppId=env.HOLBROOK_FLOW_APP_ID;
   const fulfillmentCredit=createFulfillmentCredit({dir,orderQuery,inventoryQuery,orderQueryText:ORDER_QUERY,
-    groupQuery:GROUP_QUERY,adjustMutation:ADJUST_MUTATION,exactLocation,now});
+    groupQuery:GROUP_QUERY,adjustMutation:ADJUST_MUTATION,exactLocation,findFoodShipment,now});
   async function flowProof(body, holbrook=false) {
     if(['huntington_fulfillment_v1','store_fulfillment_v1'].includes(body.mode)) return fulfillmentCredit.credit(body);
     const {orderId,lineItemId,adjustmentGroupId}=body;
@@ -138,7 +139,7 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
       Date.parse(job.verifiedAt)<=Date.parse(report.submittedAt),'Exact verified shipment is required for this receipt');
     return job;
   }
-  async function foodBasis(report, order, item, shipment, locationId) {
+  async function foodBasis(report, order, item, shipment, locationId, ensureDriftCredit=false) {
     const line=order.lineItems.nodes.filter(l=>l.sku===item.sku);
     const picked=shipment.items.filter(l=>l.food===true&&l.key===item.title+'::'+item.sku);
     assert(line.length===1&&picked.length===1&&item.receivingCategory==='food'&&
@@ -146,10 +147,29 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
       picked[0].ordered===item.orderedQty&&picked[0].shipped===item.expectedFromPicking&&
       Number.isSafeInteger(item.actuallyReceived)&&item.actuallyReceived>=0,
       'Exact order line, confirmed pack and physical receiving count required');
-    const proof=await fulfillmentCredit.readShipmentCredit(order,line[0],shipment.orders[order.id].fulfillmentIds);
+    const drift=currentSkuForDrift(shipment,order,line[0]);
+    if(item.foodIdentityReview===true)assert(savedLine(shipment,order,line[0]),'Food identity review requires the captured product proof');
+    if(line[0].variant?.sku&&line[0].variant.sku!==line[0].sku){
+      assert(drift&&savedLine(shipment,order,line[0]),'Changed SKU lacks exact saved food identity');
+    }
+    let proof;
+    try {proof=await fulfillmentCredit.readShipmentCredit(order,line[0],shipment.orders[order.id].fulfillmentIds);}
+    catch(error){
+      // A Flow callback can arrive before the shipment ID is durably saved.
+      // Only the real receipt worker, never the read-proof endpoint, can
+      // reconcile that exact already verified shipment with its original key.
+      if(!ensureDriftCredit||!drift||error.message!=='Waiting for verified shipment credit'||
+         order.fulfillments.length!==1||shipment.orders[order.id].fulfillmentIds.length!==1)throw error;
+      const fulfillmentId=shipment.orders[order.id].fulfillmentIds[0];
+      const actual=order.fulfillments[0].fulfillmentLineItems.nodes.filter(row=>row.lineItem.id===line[0].id);
+      assert(actual.length===1&&actual[0].quantity===picked[0].shipped,'Shopify shipment differs from the confirmed packed quantity');
+      await fulfillmentCredit.credit({store:report.store,orderId:order.id,fulfillmentId,lineItemId:line[0].id});
+      proof=await fulfillmentCredit.readShipmentCredit(order,line[0],[fulfillmentId]);
+    }
     assert(proof.shipped===picked[0].shipped,'Shopify shipment differs from the confirmed packed quantity');
     assert(proof.inventoryItemId && proof.locationId===locationId,'Exact store inventory identity required');
     return {...proof,shipmentKey:shipment.key,ordered:item.orderedQty,received:item.actuallyReceived,
+      ...(drift?{currentSku:drift,variantId:line[0].variant.id}:{}),
       delta:item.actuallyReceived-proof.credited};
   }
   async function correct(report,order,locationId,item,kind,shipment) {
@@ -157,7 +177,7 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
     assert(typeof sku==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(sku),'A verified product SKU is required');
     const key=hash([kind==='extra'?'agent-hazar-extra':'agent-hazar-food',report.store,report.orderId,sku]);
     const line=order.lineItems.nodes.filter(l=>l.sku===sku);
-    const basis=shipment&&kind==='food' ? await foodBasis(report,order,item,shipment,locationId) : null;
+    const basis=shipment&&kind==='food' ? await foodBasis(report,order,item,shipment,locationId,true) : null;
     const delta=basis ? basis.delta : kind==='extra'?item.qty:item.actuallyReceived-item.orderedQty;
     assert(Number.isSafeInteger(delta)&&(basis||delta!==0)&&delta<=10,'Large or invalid overage requires a physical-count confirmation');
     let variantId;
@@ -170,7 +190,8 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
     } else {
       assert(['scan','entered'].includes(item.source)&&item.catalogVerified===true&&item.catalogStatus==='matched'&&
         Number.isSafeInteger(item.qty)&&item.qty>0&&line.length===0&&!report.items.some(i=>i.sku===sku)&&
-        report.extraItems.filter(i=>i.sku===sku).length===1,'Wrong/extra item needs a unique scanned catalog identity');
+        report.extraItems.filter(i=>i.sku===sku).length===1&&
+        !order.lineItems.nodes.some(l=>l.variant?.id===item.variantId),'Wrong/extra item needs a unique scanned catalog identity');
       variantId=item.variantId;
     }
     assert(gid('ProductVariant',variantId),'Verified variant required');
@@ -189,7 +210,8 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
     if(!previous?.plan) {
       if(kind==='food'&&!basis) await creditFor(report,order,line[0],locationId);
       const data=await inventoryQuery(VARIANT_QUERY,{id:variantId,locationId}),variant=data.productVariant;
-      assert(variant?.id===variantId&&variant.sku===sku&&variant.inventoryItem?.sku===sku&&
+      const effectiveSku=basis&&kind==='food'?(currentSkuForDrift(shipment,order,line[0],variant)||sku):sku;
+      assert(variant?.id===variantId&&variant.sku===effectiveSku&&variant.inventoryItem?.sku===effectiveSku&&
         variant.inventoryItem.tracked===true&&isFood(variant.product),'Active food inventory item required');
       if(kind==='extra') assert([variant.barcode,variant.sku].filter(Boolean).includes(item.code),'Scanned barcode no longer matches the product');
       if(kind==='food') assert(variant.inventoryItem.id===line[0].variant.inventoryItem.id,'Order product identity changed');
@@ -241,7 +263,7 @@ function createAutomaticReceiving({dir, orderQuery, inventoryQuery, exactLocatio
     }
     const locationId=await exactLocation(report.store),results=[];
     const jobs=[...(report.items||[]).filter(i=>i.receivingCategory==='food'&&
-      (i.orderDiff!==0 || (shipment&&i.expectedFromPicking!==i.orderedQty))).map(item=>({item,kind:'food'})),
+      (i.orderDiff!==0 || (shipment&&(i.expectedFromPicking!==i.orderedQty||i.foodIdentityReview===true)))).map(item=>({item,kind:'food'})),
       ...(report.extraItems||[]).map(item=>({item,kind:'extra'}))];
     for(const {item,kind}of jobs) {
       try {

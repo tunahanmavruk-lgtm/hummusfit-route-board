@@ -1,5 +1,6 @@
 const express = require("express");
 const { barcodeCodesForProduct, barcodeMatches } = require("./barcode");
+const foodIdentity = require("./food-order-identity");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -58,6 +59,17 @@ const completionFulfillment = createCompletionFulfillment({
   durable: fs.existsSync('/data'),
   query: (query, variables) => shopifyGraphQL(query, variables, '2026-07'),
   foodShipmentReady,
+  identityWritesEnabled:process.env.FOOD_IDENTITY_STABLE_WRITES_ENABLED==='true',
+  async verifyIdentityDestination({store,line}){
+    try{
+      const locationId=await exactStoreLocation(store);
+      if(locationId!==require('./store-fulfillment-policy').storePolicy(store).locationId)return false;
+      const id=line.variant?.inventoryItem?.id;
+      const {inventoryItem:stock}=await posShopifyGraphQL(require('./huntington-fulfillment-credit').STOCK_QUERY,{id,locationId});
+      return stock?.id===id&&stock.sku===line.variant.sku&&stock.tracked===true&&
+        Number.isSafeInteger(stock.inventoryLevel?.quantities?.find(q=>q.name==='available')?.quantity);
+    }catch{return false;}
+  },
 });
 
 // The crate label printer is black-ink-only (thermal) — no brand colors
@@ -83,7 +95,8 @@ async function foodShipmentReady() {
     });
     if (!response.ok) return false;
     const health=await response.json();
-    return health.foodShipmentVersion===FOOD_SHIPMENT_VERSION && health.foodShipmentStores===14 && health.foodShipmentReady===true;
+    return health.foodShipmentVersion===FOOD_SHIPMENT_VERSION && health.foodShipmentStores===14 && health.foodShipmentReady===true &&
+      (process.env.FOOD_IDENTITY_STABLE_WRITES_ENABLED!=='true'||health.foodIdentityVersion===foodIdentity.VERSION);
   } catch {
     return false;
   }
@@ -197,6 +210,8 @@ function fitTextFontSize(doc, text, maxWidth, maxSize, minSize) {
 }
 
 const app = express();
+// Native line proofs stay in the persistent server ledger, not the route UI.
+app.set('json replacer',(key,value)=>['foodIdentityRefs','identityRefs'].includes(key)?undefined:value);
 const PORT = 3000;
 const DATA_FILE = path.join(PERSISTENT_DIR, "data.json");
 
@@ -1135,6 +1150,7 @@ app.get("/api/picked-summary/:stopName", async (req, res) => {
       const confirmedFood = shipment?.foodPicks?.find(line=>line.key===lineItemKey(item));
       return {
         title: item.title, sku: item.sku, expectedQty: item.quantity,
+        ...(shipment?.verifiedAt&&shipment.identityReviewKeys?.includes(lineItemKey(item))?{foodIdentityReview:true}:{}),
         pickedQty: confirmedFood ? confirmedFood.shipped : pickedQty,
         status: confirmedFood ? (confirmedFood.shipped===0?'missing':confirmedFood.shipped===item.quantity?'picked':'partial') : status,
         scanCodes: item.scanCodes || [item.sku].filter(Boolean),
@@ -1834,12 +1850,17 @@ async function refreshOrdersCache() {
               lineItems(first: 250) {
                 edges {
                   node {
+                    id
                     title
                     quantity
                     sku
                     variantTitle
                     variant {
+                      id
+                      sku
                       barcode
+                      inventoryItem { id tracked sku }
+
                       image { url }
                       product {
                         productType
@@ -1847,6 +1868,7 @@ async function refreshOrdersCache() {
                         collections(first: 10) { nodes { title handle } }
                         featuredImage { url }
                       }
+                      product { status }
                     }
                   }
                 }
@@ -1903,6 +1925,7 @@ async function refreshOrdersCache() {
   // gets combined into one merged pick list instead of only keeping the
   // first one found, so nothing a picker needs is ever silently missed.
   const localByStopName = {};
+  const lookupAlias=foodIdentity.createAliasVerifier(posShopifyGraphQL);
   for (const key of Object.keys(localGroupedByStop)) {
     const stopOrders = localGroupedByStop[key];
     const mergedItemsByKey = {};
@@ -1914,11 +1937,14 @@ async function refreshOrdersCache() {
         const title = hasRealVariant ? `${node.title} — ${node.variantTitle}` : node.title;
         const itemKey = title + "::" + (node.sku || "");
         const imageUrl = (node.variant && (node.variant.image?.url || node.variant.product?.featuredImage?.url)) || null;
+        const ref=foodIdentity.lineReference(order.id,node,node.variant?.sku===node.sku);
         if (mergedItemsByKey[itemKey]) {
           mergedItemsByKey[itemKey].quantity += node.quantity;
+          mergedItemsByKey[itemKey].foodIdentityRefs.push(ref);
         } else {
           mergedItemsByKey[itemKey] = {
             title,
+            foodIdentityRefs:[ref],
             quantity: node.quantity,
             sku: node.sku,
             scanCode: (node.variant?.barcode || node.sku || "").trim(),
@@ -1934,12 +1960,29 @@ async function refreshOrdersCache() {
         }
       });
     });
+    // Only foods are covered by this identity policy; retail/case mappings
+    // retain their existing separate requirements. Historical SKU is never
+    // rewritten. A reused or ambiguous barcode is not accepted automatically.
+    if(canonicalStore(key)) for(const item of Object.values(mergedItemsByKey)){
+      if(essentialsTypeFor(item))continue;
+      const refs=item.foodIdentityRefs;
+      if(!refs.some(r=>r.sku!==r.currentSku))continue;
+      const oneIdentity=foodIdentity.validRefs(item,refs);
+      const current=refs[0].currentBarcode||refs[0].currentSku;
+      const currentSafe=oneIdentity&&await lookupAlias(current,refs[0].variantId,false);
+      const oldSafe=currentSafe&&await lookupAlias(item.sku,refs[0].variantId,true);
+      for(const ref of refs)ref.aliasSafe=oldSafe;
+      item.scanCodes=currentSafe?[...new Set([current,...(oldSafe?[item.sku]:[])])]:[];
+      item.scanCode=currentSafe?current:'';
+    }
     // A stable id that only changes when the actual SET of orders for
     // this stop changes — adding a new (e.g. backordered-item) order
     // correctly resets/expands the picking record, but re-syncing the
     // same set of orders never wipes progress already made.
     const sortedIds = stopOrders.map((o) => o.id).sort();
     localByStopName[key] = {
+      foodIdentityVersion:canonicalStore(key)?foodIdentity.VERSION:undefined,
+      identityWarnings:canonicalStore(key)?foodIdentity.preflight(Object.values(mergedItemsByKey).filter(item=>!essentialsTypeFor(item))):[],
       orderId: sortedIds.join(","),
       orderName: stopOrders.map((o) => o.name).join(", "),
       orderCount: stopOrders.length,
@@ -2544,6 +2587,7 @@ function getPickingRecord(state, stopName, order) {
   if (!state.picking[key].currentCrateNumber) state.picking[key].currentCrateNumber = 1;
   if (!state.picking[key].closedCrates) state.picking[key].closedCrates = [];
   if (state.picking[key].startedAt === undefined) state.picking[key].startedAt = null;
+  foodIdentity.captureFoodIdentity(state.picking[key],order);
   return state.picking[key];
 }
 
@@ -2616,7 +2660,8 @@ function completionView(state, key, source) {
   const current = record => record?.orderId===source.orderId ? record : null;
   const completion=workflowCompletion(source,current(state.picking[key]),current(state.essentialsPicking?.[key]),ESSENTIALS_SEPARATION_ENABLED);
   const shipment=store ? completionFulfillment.status(store,source.orderId) : null;
-  return {...completion,shipment,shopifyStatus:shipment?.status || (source.shopifyFulfilled?'fulfilled':'not_confirmed'),
+  const identityWarnings=store?foodIdentity.preflight(source.lineItems.filter(item=>!essentialsTypeFor(item))):[];
+  return {...completion,shipment,identityWarnings,shopifyStatus:shipment?.status || (source.shopifyFulfilled?'fulfilled':'not_confirmed'),
     receivingStatus:'Store confirmation and Shopify correction proof are separate from picking completion'};
 }
 
@@ -3122,10 +3167,14 @@ app.post("/api/picking-scan", async (req, res) => {
     // NETUM may omit UPC-A's check digit, while either the scanner or
     // Shopify may include an EAN-13 leading zero. Matching below still
     // requires an exact resulting value from the active order.
+    const matchingCode=item=>barcodeMatches(code,Array.isArray(item.scanCodes)?item.scanCodes:[item.scanCode||item.sku||'']);
+    if(canonicalStore(key)&&sourceOrder.lineItems.filter(matchingCode).length>1){
+      return res.json({ok:true,matched:false,ambiguous:true});
+    }
     let matchIdx = -1;
     for (let i = 0; i < order.lineItems.length; i++) {
       const item = order.lineItems[i];
-      const expectedCodes = Array.isArray(item.scanCodes) && item.scanCodes.length
+      const expectedCodes = Array.isArray(item.scanCodes)
         ? item.scanCodes
         : [(item.scanCode || item.sku || "").trim()];
       const currentStatus = readItemState(record.itemStatus, item, i) || "not_picked";
@@ -3139,7 +3188,7 @@ app.post("/api/picking-scan", async (req, res) => {
 
     if (matchIdx === -1) {
       const alreadyResolvedMatch = order.lineItems.some((item, i) => {
-        const expectedCodes = Array.isArray(item.scanCodes) && item.scanCodes.length
+        const expectedCodes = Array.isArray(item.scanCodes)
           ? item.scanCodes
           : [(item.scanCode || item.sku || "").trim()];
         const s = readItemState(record.itemStatus, item, i) || "not_picked";
@@ -3509,7 +3558,7 @@ app.post("/api/picking-finish", async (req, res) => {
       try {
         const foodLines = confirmedFoodLines(foodOrder,foodRecord,readItemState);
         const caseLines = confirmedCaseLines(sourceOrder,{lineItems:essentialsOrder.lineItems,record:essentialsRecord},readItemState);
-        pilotJobKey = completionFulfillment.enqueue({store,source:sourceOrder,caseLines,foodLines,confirmedBy:record.completedBy});
+        pilotJobKey = completionFulfillment.enqueue({store,source:sourceOrder,caseLines,foodLines,foodIdentityRecord:foodRecord,confirmedBy:record.completedBy});
       } catch(error) {
         return res.status(409).json({error:error.message});
       }
