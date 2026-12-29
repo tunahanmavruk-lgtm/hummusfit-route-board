@@ -9,7 +9,7 @@ const {allowReviewDraft}=require('../receiving-review-draft');
 const gid=(type,id)=>`gid://shopify/${type}/${id}`,orderId=gid('Order',100),lineId=gid('LineItem',200),
  variantId=gid('ProductVariant',300),inventoryId=gid('InventoryItem',400),warehouse=gid('Location',103133642999);
 const oldSku='OLD-FOOD',newSku='NEW-FOOD',title='Synthetic food',key=title+'::'+oldSku;
-function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},legacy=false,locationReady=true,priorCredit=false,legacyApproval=null,aliasConflict=false,priorReceipt=false}={}){
+function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},legacy=false,locationReady=true,priorCredit=false,legacyApproval=null,aliasConflict=false,priorReceipt=false,separateAlias=false}={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'food-identity-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const locationId=storePolicy(store).locationId,product={status:'ACTIVE',tags:[],collections:{nodes:[],pageInfo:{hasNextPage:false}}},
@@ -28,6 +28,7 @@ function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},l
  const calls=[],adjustments=[],groups=new Map(),fulfillmentId=gid('Fulfillment',700);
  const query=async(document,vars)=>{
    if(document===ORDER_QUERY)return{order:structuredClone(order)};
+   if(document.includes('FoodBarcodeIdentity')&&separateAlias)throw Error('The order credential cannot read catalog aliases');
    if(document.includes('FoodBarcodeIdentity'))return {productVariants:{nodes:aliasConflict?[{id:gid('ProductVariant',999),sku:oldSku,barcode:oldSku,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}]:[{...variant,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}],pageInfo:{hasNextPage:false}}};
    assert.equal(document,CREATE_MUTATION);
    calls.push(vars);
@@ -41,7 +42,7 @@ function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},l
  };
  if(priorCredit)fs.writeFileSync(path.join(dir,'store-flow-credit-proofs.json'),JSON.stringify({legacy:{orderId,lineItemId:lineId}}));
  if(priorReceipt)fs.writeFileSync(path.join(dir,'automatic-receiving-v1.json'),JSON.stringify({prior:{orderId,sku:oldSku}}));
- const service=createCompletionFulfillment({dir,query,identityWritesEnabled:approve,verifyIdentityDestination:async()=>locationReady,legacyApproval});
+ const service=createCompletionFulfillment({dir,query,identityWritesEnabled:approve,verifyIdentityDestination:async()=>locationReady,legacyApproval,...(separateAlias?{legacyAliasQuery:async()=>({productVariants:{nodes:[{...variant,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}],pageInfo:{hasNextPage:false}}})}:{})});
  const jobKey=service.enqueue({store,source:legacy?{...source,foodIdentityVersion:undefined}:source,
    foodIdentityRecord:record,foodLines:[{key,ordered:10,shipped:packed,food:true}],caseLines:[],confirmedBy:'Test picker'});
  const findFoodShipment=()=>service.read()[jobKey];
@@ -148,7 +149,7 @@ test('old and current code ownership verifies exact catalog identity and rejects
 });
 const legacyApproval={store:'Islip',orderId,oldSku,currentSku:newSku,variantId,inventoryItemId:inventoryId,quantity:10,deliveryConfirmed:true,historyReviewed:true,confirmedBy:'Synthetic manager'};
 test('explicit legacy review requires an existing review lock, exact one shipment and new audit evidence; verified receipt uses same original keys',async t=>{
- const f=setup(t,{legacy:true,legacyApproval,packed:10,received:10});
+ const f=setup(t,{legacy:true,legacyApproval,packed:10,received:10,separateAlias:true});
  // Initial legacy job already experienced a review; no approval may turn a queued job into a reviewed one.
  const ledger=path.join(f.dir,'completion-fulfillments-v1.json');const all=JSON.parse(fs.readFileSync(ledger));
  all[f.jobKey].status='needs_review';all[f.jobKey].error=identity.SKU_REVIEW;fs.writeFileSync(ledger,JSON.stringify(all));
