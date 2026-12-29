@@ -9,7 +9,7 @@ const {allowReviewDraft}=require('../receiving-review-draft');
 const gid=(type,id)=>`gid://shopify/${type}/${id}`,orderId=gid('Order',100),lineId=gid('LineItem',200),
  variantId=gid('ProductVariant',300),inventoryId=gid('InventoryItem',400),warehouse=gid('Location',103133642999);
 const oldSku='OLD-FOOD',newSku='NEW-FOOD',title='Synthetic food',key=title+'::'+oldSku;
-function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},legacy=false,locationReady=true,priorCredit=false,legacyApproval=null,aliasConflict=false,priorReceipt=false,separateAlias=false}={}){
+function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},legacy=false,locationReady=true,priorCredit=false,legacyApproval=null,aliasConflict=false,priorReceipt=false,separateAlias=false,scopeSplit=false}={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'food-identity-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const locationId=storePolicy(store).locationId,product={status:'ACTIVE',tags:[],collections:{nodes:[],pageInfo:{hasNextPage:false}}},
@@ -27,7 +27,7 @@ function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},l
  mutate({order,line,variant,source,record,item,ref});
  const calls=[],adjustments=[],groups=new Map(),fulfillmentId=gid('Fulfillment',700);
  const query=async(document,vars)=>{
-   if(document===ORDER_QUERY)return{order:structuredClone(order)};
+   if(document===ORDER_QUERY){const snapshot=structuredClone(order);if(scopeSplit)delete snapshot.lineItems.nodes[0].variant.inventoryItem.duplicateSkuCount;return{order:snapshot};}
    if(document.includes('FoodBarcodeIdentity')&&separateAlias)throw Error('The order credential cannot read catalog aliases');
    if(document.includes('FoodBarcodeIdentity'))return {productVariants:{nodes:aliasConflict?[{id:gid('ProductVariant',999),sku:oldSku,barcode:oldSku,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}]:[{...variant,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}],pageInfo:{hasNextPage:false}}};
    assert.equal(document,CREATE_MUTATION);
@@ -42,7 +42,8 @@ function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},l
  };
  if(priorCredit)fs.writeFileSync(path.join(dir,'store-flow-credit-proofs.json'),JSON.stringify({legacy:{orderId,lineItemId:lineId}}));
  if(priorReceipt)fs.writeFileSync(path.join(dir,'automatic-receiving-v1.json'),JSON.stringify({prior:{orderId,sku:oldSku}}));
- const service=createCompletionFulfillment({dir,query,identityWritesEnabled:approve,verifyIdentityDestination:async()=>locationReady,legacyApproval,...(separateAlias?{legacyAliasQuery:async()=>({productVariants:{nodes:[{...variant,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}],pageInfo:{hasNextPage:false}}})}:{})});
+ const scopedInventory=scopeSplit?async(q,vars)=>{assert.equal(q,identity.DUPLICATE_QUERY);assert.equal(vars.id,variantId);return {productVariant:structuredClone(variant)};}:null;
+ const service=createCompletionFulfillment({dir,query,identityWritesEnabled:approve,verifyIdentityDestination:async()=>locationReady,legacyApproval,identityInventoryQuery:scopedInventory,...(separateAlias?{legacyAliasQuery:async()=>({productVariants:{nodes:[{...variant,barcodes:{nodes:[],pageInfo:{hasNextPage:false}}}],pageInfo:{hasNextPage:false}}})}:{})});
  const jobKey=service.enqueue({store,source:legacy?{...source,foodIdentityVersion:undefined}:source,
    foodIdentityRecord:record,foodLines:[{key,ordered:10,shipped:packed,food:true}],caseLines:[],confirmedBy:'Test picker'});
  const findFoodShipment=()=>service.read()[jobKey];
@@ -62,7 +63,7 @@ function setup(t,{store='Islip',approve=true,received=8,packed=9,mutate=()=>{},l
    groups.set(id,group);adjustments.push(c.delta);available+=c.delta;
    return{inventoryAdjustQuantities:{inventoryAdjustmentGroup:{id},userErrors:[]}};
  };
- const makeReceiving=()=>createAutomaticReceiving({dir,orderQuery:async()=>({order}),inventoryQuery:invQuery,
+ const makeReceiving=()=>createAutomaticReceiving({dir,orderQuery:async()=>{const snapshot=scopeSplit?structuredClone(order):order;if(scopeSplit)delete snapshot.lineItems.nodes[0].variant.inventoryItem.duplicateSkuCount;return {order:snapshot};},inventoryQuery:invQuery,identityInventoryQuery:scopedInventory,
    exactLocation:async()=>locationId,findFoodShipment,now:()=>Date.parse(receipt.submittedAt)+60000});
  return{dir,service,jobKey,order,line,record,source,calls,adjustments,receipt,makeReceiving,findFoodShipment,fulfillmentId};
 }
@@ -149,7 +150,7 @@ test('old and current code ownership verifies exact catalog identity and rejects
 });
 const legacyApproval={store:'Islip',orderId,oldSku,currentSku:newSku,variantId,inventoryItemId:inventoryId,quantity:10,deliveryConfirmed:true,historyReviewed:true,confirmedBy:'Synthetic manager'};
 test('explicit legacy review requires an existing review lock, exact one shipment and new audit evidence; verified receipt uses same original keys',async t=>{
- const f=setup(t,{legacy:true,legacyApproval,packed:10,received:10,separateAlias:true});
+ const f=setup(t,{legacy:true,legacyApproval,packed:10,received:10,separateAlias:true,scopeSplit:true});
  // Initial legacy job already experienced a review; no approval may turn a queued job into a reviewed one.
  const ledger=path.join(f.dir,'completion-fulfillments-v1.json');const all=JSON.parse(fs.readFileSync(ledger));
  all[f.jobKey].status='needs_review';all[f.jobKey].error=identity.SKU_REVIEW;fs.writeFileSync(ledger,JSON.stringify(all));
@@ -174,4 +175,14 @@ test('legacy approval refuses wrong order, store, quantity or variant, prior att
   fs.writeFileSync(ledger,JSON.stringify(all));
   assert.equal((await f.service.run(f.jobKey)).status,'needs_review');assert.equal(f.calls.length,0);assert.equal(f.findFoodShipment().legacyIdentityReview,undefined);
  }
+});
+test('order reader lacks duplicateSkuCount; strict inventory reader independently verifies identical native IDs and fails closed',async()=>{
+ const v={id:variantId,sku:newSku,inventoryItem:{id:inventoryId,sku:newSku,tracked:true}},line={sku:oldSku,variant:v},order={lineItems:{nodes:[line]}};
+ const fresh={...v,inventoryItem:{...v.inventoryItem,duplicateSkuCount:0}};
+ const verifier=async(q,vars)=>{assert.equal(q,identity.DUPLICATE_QUERY);assert.equal(vars.id,variantId);return {productVariant:fresh};};
+ await identity.hydrateDriftInventory(order,verifier);assert.equal(v.inventoryItem.duplicateSkuCount,0);
+ for(const invalid of [{...fresh,id:gid('ProductVariant',999)},{...fresh,inventoryItem:{...fresh.inventoryItem,id:gid('InventoryItem',999)}},{...fresh,sku:'OTHER'}]){
+   await identity.hydrateDriftInventory(order,async()=>({productVariant:invalid}));assert.equal(v.inventoryItem.duplicateSkuCount,undefined);
+ }
+ await identity.hydrateDriftInventory(order,async()=>{throw Error('access denied');});assert.equal(v.inventoryItem.duplicateSkuCount,undefined);
 });
