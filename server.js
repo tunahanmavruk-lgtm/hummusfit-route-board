@@ -62,6 +62,7 @@ const completionFulfillment = createCompletionFulfillment({
   identityWritesEnabled:process.env.FOOD_IDENTITY_STABLE_WRITES_ENABLED==='true',
   legacyApproval:require('./legacy-food-review').config(process.env.FOOD_LEGACY_REVIEW_APPROVAL),
   legacyAliasQuery:posShopifyGraphQL,
+  identityInventoryQuery:posShopifyGraphQL,
   async verifyIdentityDestination({store,line}){
     try{
       const locationId=await exactStoreLocation(store);
@@ -4960,7 +4961,7 @@ setInterval(checkForNewOrdersAndNotify, 60 * 1000);
 checkForNewOrdersAndNotify();
 
 const receivingService=require('./automatic-receiving').registerAutomaticReceiving(app, {
-  dir: PERSISTENT_DIR, orderQuery: shopifyGraphQL, inventoryQuery: posShopifyGraphQL,
+  dir: PERSISTENT_DIR, orderQuery: shopifyGraphQL, inventoryQuery: posShopifyGraphQL, identityInventoryQuery:posShopifyGraphQL,
   exactLocation: exactStoreLocation, verifyToken: verifyLogisticsToken,
   findFoodShipment(store, ids) {
     return Object.values(completionFulfillment.read()).find(job=>job.foodShipmentVersion&&
