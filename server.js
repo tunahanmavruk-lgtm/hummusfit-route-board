@@ -61,6 +61,7 @@ const completionFulfillment = createCompletionFulfillment({
   foodShipmentReady,
   identityWritesEnabled:process.env.FOOD_IDENTITY_STABLE_WRITES_ENABLED==='true',
   legacyApproval:require('./legacy-food-review').config(process.env.FOOD_LEGACY_REVIEW_APPROVAL),
+  legacyAliasQuery:posShopifyGraphQL,
   async verifyIdentityDestination({store,line}){
     try{
       const locationId=await exactStoreLocation(store);

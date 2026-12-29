@@ -157,7 +157,7 @@ function planOrder(order,evidence,job) {
   if([...needed.values()].some(n=>n!==0) || !input.length) throw Error('Exact picked quantities are not fulfillable');
   return {done:false,fulfillment:{notifyCustomer:false,lineItemsByFulfillmentOrder:input}};
 }
-function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false,legacyApproval=null}) {
+function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=async()=>true,identityWritesEnabled=false,verifyIdentityDestination=async()=>false,legacyApproval=null,legacyAliasQuery=query}) {
   const file=path.join(dir,'completion-fulfillments-v1.json');
   // Serialize the entire writer: overlapping merged order sets must not race.
   let tail=Promise.resolve();
@@ -205,7 +205,7 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
       // Separate explicit manager review from immutable pre-pick identity. The exact
       // saved job can be reviewed only once; no prior attempted or credited shipment.
       if(!job.legacyIdentityReview&&legacyApproval){
-        const review=await legacyReview.review({job,orders,approval:legacyApproval,query,verifyIdentityDestination,
+        const review=await legacyReview.review({job,orders,approval:legacyApproval,query:legacyAliasQuery,verifyIdentityDestination,
           hasPriorProof:hasLegacyPriorProof});
         if(review){
           const candidate={...job,legacyIdentityReview:review};
@@ -256,14 +256,14 @@ function createCompletionFulfillment({dir,query,durable=true,foodShipmentReady=a
         persist(key,job);
       }
       job.status=[...evidence.native.values()].every(l=>(evidence.totals.get(l.id)||0)===l.quantity)?'fulfilled':'fulfilled_with_backorder';
-      job.error=null;job.verifiedAt=new Date().toISOString();persist(key,job);
-    } catch(e) {job.status='needs_review';job.error=e.message;persist(key,job);}
+      job.error=null;delete job.legacyReviewDiagnostic;job.verifiedAt=new Date().toISOString();persist(key,job);
+    } catch(e) {job.status='needs_review';job.error=e.message;if(e.legacyReviewStage)job.legacyReviewDiagnostic=e.legacyReviewStage;persist(key,job);}
     return summary(job);
   });}
   function summary(job) {
     if(!job) return null;
     return {key:job.key,status:job.status,error:job.error||null,verifiedAt:job.verifiedAt||null,foodShipmentVersion:job.foodShipmentVersion,
-      foodIdentityVersion:job.foodIdentityVersion,store:job.store,identityReviewKeys:job.identityReviewKeys||[],
+      foodIdentityVersion:job.foodIdentityVersion,store:job.store,identityReviewKeys:job.identityReviewKeys||[],legacyReviewDiagnostic:job.legacyReviewDiagnostic,
       ...(job.foodShipmentVersion ? {
         foodPicks:job.items.filter(item=>item.food).map(({identityRefs,...item})=>item),
         warehouseRecounts:job.items.filter(item=>item.food&&item.shipped<item.ordered)
