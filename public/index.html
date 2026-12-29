@@ -954,6 +954,9 @@
           }
         }
 
+        if(order && order.identityWarnings && order.identityWarnings.length){
+          pickingChip+='<span class="picking-done-chip">⚠ Food SKU / identity check: '+order.identityWarnings.length+' item(s)</span>';
+        }
         // Crate count — how many physical boxes exist for this order so
         // far, so a driver knows how many crates to expect/load for this
         // stop before even opening the picking screen.
